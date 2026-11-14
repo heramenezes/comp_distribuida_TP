@@ -80,6 +80,12 @@ def make_handler_class(worker: WorkerNode):
                     f"Relogio Lamport atualizado pra: {new_clock}"
                 )
 
+                # Falha injetada: o relogio da chegada ja foi atualizado.
+                # O processo morre antes do calculo para o coordenador reatribuir.
+                if payload.get("crash_before_compute") is True and os.environ.get("ALLOW_CRASH") == "1":
+                    print(f"!!! [{worker.node_id}] ALLOW_CRASH: caindo antes do calculo da tarefa {task_id}")
+                    os._exit(1)
+
                 worker.is_busy = True
                 try:
                     # Roda o branch and bound na nossa fatia
@@ -119,6 +125,17 @@ def make_handler_class(worker: WorkerNode):
 
                 send_json_response(self, 200, response_data)
 
+            elif self.path == "/crash":
+                if os.environ.get("ALLOW_CRASH") != "1":
+                    send_json_response(self, 403, {"error": "ALLOW_CRASH nao habilitado"})
+                    return
+                send_json_response(self, 200, {"message": f"Encerrando no {worker.node_id}"})
+
+                def _die():
+                    time.sleep(0.2)
+                    os._exit(1)
+
+                threading.Thread(target=_die, daemon=True).start()
             elif self.path == "/shutdown":
                 send_json_response(self, 200, {"message": f"Desligando no {worker.node_id}"})
                 threading.Thread(target=self.server.shutdown).start()
@@ -131,8 +148,11 @@ def make_handler_class(worker: WorkerNode):
 def run_worker_server(node_id: str, host: str = "0.0.0.0", port: int = 8001):
     worker = WorkerNode(node_id=node_id, host=host, port=port)
     handler_class = make_handler_class(worker)
-    # ThreadingHTTPServer pra atender requisicoes concorrentes sem travar
-    server = ThreadingHTTPServer((host, port), handler_class)
+    # Permite subir de novo na mesma porta logo apos um crash de teste.
+    class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+
+    server = ReusableThreadingHTTPServer((host, port), handler_class)
     worker.server = server
     worker._is_running = True
 
@@ -143,6 +163,7 @@ def run_worker_server(node_id: str, host: str = "0.0.0.0", port: int = 8001):
     print(f"    - GET  /health   -> checa se o no ta vivo e livre")
     print(f"    - GET  /history  -> historico dos eventos de lamport")
     print(f"    - POST /task     -> processa o pedaco do TSP")
+    print(f"    - POST /crash    -> encerra o processo se ALLOW_CRASH=1")
     print("=" * 65)
 
     try:

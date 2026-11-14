@@ -7,39 +7,35 @@
 \usepackage[brazil]{babel}
 \usepackage{amsmath}
 \usepackage{booktabs}
-\usepackage{listings}
-\usepackage{color}
 
-\definecolor{codegray}{rgb}{0.5,0.5,0.5}
-\definecolor{backcolour}{rgb}{0.96,0.96,0.96}
+% O sbc.sty deste repositório não define \inst e ainda usa \bf e \tt.
+\newcommand{\inst}[1]{$^{#1}$}
+% O sbc.sty ainda usa \bf e \tt, removidos do núcleo do LaTeX recente.
+\makeatletter
+\providecommand{\bf}{}
+\renewcommand{\bf}{\normalfont\bfseries}
+\providecommand{\tt}{}
+\renewcommand{\tt}{\normalfont\ttfamily}
+\makeatother
 
-\lstset{
-  backgroundcolor=\color{backcolour},
-  basicstyle=\footnotesize\ttfamily,
-  breaklines=true,
-  captionpos=b,
-  keepspaces=true,
-  numbers=left,
-  numbersep=5pt,
-  numberstyle=\tiny\color{codegray},
-  showstringspaces=false,
-  frame=single
-}
+\graphicspath{{./}{relatorio/}}
 
 \sloppy
 
-\title{Sistema Distribuído para Resolução do Problema do Caixeiro Viajante Utilizando Web Services e Relógios Lógicos de Lamport}
+\title{Resolução Distribuída do Caixeiro Viajante com Web Services, Relógios de Lamport e Tratamento de Falhas}
 
-% PREENCHA COM OS NOMES DOS INTEGRANTES DO SEU GRUPO (4 a 6 pessoas):
 \author{
-  [Nome Integrante 1]\inst{1}, [Nome Integrante 2]\inst{1}, [Nome Integrante 3]\inst{1}, \\
-  [Nome Integrante 4]\inst{1}, [Nome Integrante 5]\inst{1}
+  {Antônio Drumond Cota de Sousa (855947)\inst{1}} \\
+  {Raquel de Parde Motta (854017)\inst{1}} \\
+  {Laura Menezes Heráclito Alves (854730)\inst{1}} \\
+  {Davi Ferreira Puddo (853355)\inst{1}}
 }
 
 \address{
   Instituto de Ciências Exatas e Informática (ICEI) \\
   Pontifícia Universidade Católica de Minas Gerais (PUC Minas) -- Belo Horizonte, MG -- Brasil
-  \email{\{aluno1, aluno2, aluno3, aluno4, aluno5\}@sga.pucminas.br}
+  \email{\{adcsousa, davi.puddo,\\
+  laura.alves.1061963, raquel.motta\}@sga.pucminas.br}
 }
 
 \begin{document}
@@ -47,167 +43,172 @@
 \maketitle
 
 \begin{resumo}
-Este artigo apresenta o projeto e a implementação de um sistema distribuído mestre-trabalhador para a resolução exata do Problema do Caixeiro Viajante (TSP) por meio de particionamento do espaço de busca e algoritmo \textit{Branch-and-Bound}. O trabalho cumpre os requisitos da primeira entrega prática da disciplina de Computação Distribuída, incorporando: (i) comunicação baseada em Web Services RESTful sobre o protocolo HTTP trocando mensagens estruturadas em JSON, e (ii) rastreamento causal estrito dos eventos através da implementação manual do algoritmo de Relógios Lógicos de Lamport. Os experimentos demonstram a correta sincronização causal entre os nós, equivalência matemática das soluções encontradas e viabilidade da divisão de tarefas computacionais pesadas em ambiente de rede local.
+Implementamos um sistema mestre-trabalhador que resolve o Problema do Caixeiro Viajante de forma exata. O coordenador reparte o espaço de busca em prefixos de rota e cada worker percorre a sua parte com \textit{branch-and-bound}. Na primeira etapa a comunicação foi feita com web services HTTP em JSON e a ordem dos eventos ficou a cargo de relógios lógicos de Lamport, escritos à mão. Nesta segunda etapa o coordenador passa a detectar worker parado e a concluir a partição mesmo assim, por reenvio ou por cálculo local. Comparamos o tempo dessa execução com o mesmo algoritmo em um único processo, de 11 a 14 cidades.
 \end{resumo}
 
+\renewcommand{\abstractname}{Abstract}
 \begin{abstract}
-This paper presents the design and implementation of a distributed master-worker system for solving the Traveling Salesperson Problem (TSP) using search space partitioning and Branch-and-Bound algorithms. Developed for the first assignment of the Distributed Systems course, the system incorporates: (i) RESTful Web Services communication exchanging JSON payloads over HTTP, and (ii) strict causal tracking of distributed events via Lamport Logical Clocks. Experimental results confirm causal ordering consistency, solution correctness, and effective workload distribution.
+We built a master-worker system that solves the Traveling Salesperson Problem exactly. The coordinator splits the search into route prefixes and each worker runs branch-and-bound on its share. The first stage used HTTP web services with JSON messages and hand-written Lamport clocks. This stage adds fail-stop handling: a dead worker's partition is retried on another worker or solved locally. We compared that run with the same algorithm on one process, for 11 to 14 cities.
 \end{abstract}
 
-% -----------------------------------------------------------------------------
-\section{Introdução e Definição do Problema}
-% -----------------------------------------------------------------------------
-Problemas de otimização combinatória com explosão combinatorial encontram-se no cerne da ciência da computação e da logística moderna. O Problema do Caixeiro Viajante (\textit{Traveling Salesperson Problem} -- TSP) consiste em determinar o circuito hamiltoniano de menor custo que visita um conjunto de $N$ cidades exatamente uma vez e retorna à cidade de partida.
+\section{Introdução e definição do problema}
 
-Formalmente, dada uma matriz simétrica de distâncias euclidianas $D \in \mathbb{R}^{N \times N}$ gerada a partir das coordenadas $(x_i, y_i)$ das cidades, busca-se a permutação $\pi = (c_0, c_1, \dots, c_{N-1})$ com $c_0 = 0$ que minimiza o custo total do ciclo fechado:
+O caixeiro viajante pede o circuito mais curto que visita $N$ cidades uma vez e volta ao ponto de partida \cite{applegate2006}. As cidades são pontos no plano. A distância entre $i$ e $j$ é euclidiana e a matriz $D$ é simétrica. Com a cidade 0 fixa como origem, o custo de uma rota $\pi = (c_0, c_1, \ldots, c_{N-1})$ é
 \begin{equation}
-C(\pi) = \left( \sum_{i=0}^{N-2} D[c_i][c_{i+1}] \right) + D[c_{N-1}][c_0]
+C(\pi) = \left( \sum_{i=0}^{N-2} D[c_i][c_{i+1}] \right) + D[c_{N-1}][c_0].
 \end{equation}
+O número de circuitos cresce como $(N-1)!/2$. Para 14 cidades isso passa de três bilhões de ordens. Usamos busca em profundidade com poda: se o pedaço de rota já custou tanto quanto a melhor rota fechada já vista, aquele ramo é abandonado.
 
-Como o TSP pertence à classe NP-difícil, a busca por força bruta requer a avaliação de $(N-1)! / 2$ rotas possíveis. Para instâncias moderadas ($N \ge 12$), a complexidade atinge dezenas de milhões de permutações, tornando a distribuição da carga computacional entre múltiplos nós uma estratégia essencial. Neste projeto, a exploração do espaço de estados foi paralelizada distribuindo subárvores de caminhos identificadas por prefixos de rota entre diferentes computadores na rede.
+Um prefixo $[0, c_1, c_2]$ é o começo de uma rota e vira trabalho de um nó. O ótimo global é o menor custo entre os lotes. A Figura~\ref{fig:rota} mostra o circuito de 12 cidades (semente 42), de custo 272,2616, usado nos testes de falha.
 
-% -----------------------------------------------------------------------------
-\section{Arquitetura do Sistema Distribuído}
-% -----------------------------------------------------------------------------
-O sistema foi concebido segundo o modelo arquitetural Coordenador-Trabalhadores (\textit{Master-Worker}), garantindo escalabilidade horizontal e desacoplamento via Web Services HTTP/REST.
-
-\subsection{Papel das Entidades}
-\begin{itemize}
-    \item \textbf{Nó Coordenador (\textit{Coordinator}):} Entidade central responsável por gerar a matriz de distâncias euclidianas, decompor o espaço de busca global em subproblemas (definidos por prefixos de caminhos fixos, como $[0, c_1, c_2]$), despachar tarefas concorrentemente para os nós trabalhadores ativos e consolidar o mínimo global.
-    \item \textbf{Nós Trabalhadores (\textit{Workers}):} Servidores autônomos que expõem endpoints HTTP. Ao receber um lote de tarefas, cada nó executa o algoritmo de \textit{Branch-and-Bound} com poda local e devolve a melhor rota encontrada, as métricas de poda e seu relógio lógico atualizado.
-\end{itemize}
-
-\subsection{Protocolo de Mensagens e Estrutura JSON}
-A comunicação é síncrona e interoperável sobre HTTP/1.1. As principais mensagens trocadas compreendem:
-\begin{enumerate}
-    \item \textbf{Verificação de Saúde (\texttt{GET /health}):} O Coordenador faz sondagens periódicas para aferir a prontidão de cada trabalhador.
-    \item \textbf{Atribuição de Tarefa (\texttt{POST /task}):} O Coordenador envia ao nó trabalhador o payload contendo:
-\begin{lstlisting}[language=json]
-{
-  "sender_id": "coordinator",
-  "sender_clock": 5,
-  "task_id": "batch_1",
-  "distance_matrix": [[...], ...],
-  "prefixes": [[0, 1, 2], [0, 1, 3]],
-  "best_known_cost": 300.0
-}
-\end{lstlisting}
-    \item \textbf{Retorno de Resultados (\texttt{HTTP 200}):} O nó trabalhador responde com a melhor rota local, custo, nós explorados e relógio lógico:
-\begin{lstlisting}[language=json]
-{
-  "worker_id": "worker-1",
-  "sender_clock": 8,
-  "task_id": "batch_1",
-  "best_cost": 272.2616,
-  "best_route": [0, 4, 11, ..., 0],
-  "evaluated_paths": 1639,
-  "pruned_branches": 1758488
-}
-\end{lstlisting}
-\end{enumerate}
-
-% -----------------------------------------------------------------------------
-\section{Detalhamento da Implementação dos Requisitos}
-% -----------------------------------------------------------------------------
-
-\subsection{Requisito 1: Utilização de Web Services (REST HTTP)}
-A comunicação foi estruturada respeitando os padrões de Web Services RESTful sem dependências externas, utilizando as bibliotecas nativas \texttt{http.server} e \texttt{urllib.request} da linguagem Python 3. Cada nó trabalhador opera um \texttt{ThreadingHTTPServer}, permitindo atender a requisições concorrentes sem bloqueio de I/O. Foram adotados os verbos semânticos do HTTP (\texttt{GET} para consultas de estado e \texttt{POST} para submissão de processamento), cabeçalhos padronizados (\texttt{Content-Type: application/json}) e códigos de estado HTTP canônicos (\texttt{200 OK}, \texttt{400 Bad Request}, \texttt{503 Service Unavailable}).
-
-\subsection{Requisito 2: Sincronização por Relógios Lógicos de Lamport}
-Para estabelecer uma ordem parcial estrita sobre os eventos distribuídos e manter a rastreabilidade causal na ausência de sincronização física perfeita, foi implementado o Algoritmo de Lamport \cite{lamport1978}. Cada nó mantém uma instância da classe \texttt{LamportClock}, que encapsula um contador inteiro monotônico $C_i$ protegido por travas de exclusão mútua (\texttt{threading.Lock}). O algoritmo obedece às três regras formais:
-
-\begin{itemize}
-    \item \textbf{Regra 1 (Evento Local):} Antes de executar um evento interno (como decomposição de tarefas ou conclusão de cálculo), o nó incrementa seu relógio: $C_i \leftarrow C_i + 1$.
-    \item \textbf{Regra 2 (Envio de Mensagem):} Ao preparar uma requisição ou resposta HTTP, o nó incrementa seu relógio local ($C_i \leftarrow C_i + 1$) e anexa o timestamp $C_i$ ao corpo JSON.
-    \item \textbf{Regra 3 (Recepção de Mensagem):} Ao receber uma mensagem contendo o timestamp remoto $C_{msg}$, o nó destinatário $j$ atualiza seu contador garantindo a relação de causalidade:
-    \begin{equation}
-    C_j \leftarrow \max(C_j, C_{msg}) + 1
-    \end{equation}
-\end{itemize}
-
-A Tabela \ref{tab:lamport} ilustra a trilha de eventos gerada experimentalmente durante uma execução com 1 Coordenador e 2 Trabalhadores, comprovando que $a \to b \implies L(a) < L(b)$.
-
-\begin{table}[htbp]
+\begin{figure}[ht]
 \centering
-\caption{Trilha de Eventos e Evolução do Relógio Lógico de Lamport}
-\label{tab:lamport}
-\footnotesize
-\begin{tabular}{@{}lllc@{}}
-\toprule
-\textbf{Nó} & \textbf{Tipo de Evento} & \textbf{Descrição do Evento} & \textbf{Relógio ($C_{ant} \to C_{pos}$)} \\ \midrule
-Coordenador & LOCAL   & Inicialização do Problema          & $0 \to 1$ \\
-Worker 1    & LOCAL   & Health Check Recebido              & $0 \to 1$ \\
-Worker 2    & LOCAL   & Health Check Recebido              & $0 \to 1$ \\
-Coordenador & LOCAL   & Início Benchmark Sequencial        & $1 \to 2$ \\
-Coordenador & LOCAL   & Fim Benchmark Sequencial           & $2 \to 3$ \\
-Coordenador & ENVIO   & Despacho Tarefa 1 $\to$ Worker 1   & $4 \to 5$ \\
-Coordenador & ENVIO   & Despacho Tarefa 2 $\to$ Worker 2   & $5 \to 6$ \\
-Worker 1    & RECEPÇÃO& Mensagem da Tarefa 1 Recebida     & $2 \to 6$ ($\max(2, 5)+1$) \\
-Worker 1    & LOCAL   & Fim do Cálculo Branch-and-Bound    & $6 \to 7$ \\
-Worker 2    & RECEPÇÃO& Mensagem da Tarefa 2 Recebida     & $2 \to 7$ ($\max(2, 6)+1$) \\
-Worker 1    & ENVIO   & Envio de Resultados $\to$ Coord    & $7 \to 8$ \\
-Worker 2    & LOCAL   & Fim do Cálculo Branch-and-Bound    & $7 \to 8$ \\
-Worker 2    & ENVIO   & Envio de Resultados $\to$ Coord    & $8 \to 9$ \\
-Coordenador & RECEPÇÃO& Resposta Worker 2 Recebida         & $6 \to 10$ ($\max(6, 9)+1$) \\
-Coordenador & RECEPÇÃO& Resposta Worker 1 Recebida         & $10 \to 11$ ($\max(10, 8)+1$) \\
-Coordenador & LOCAL   & Consolidação do Ótimo Global       & $11 \to 12$ \\ \bottomrule
-\end{tabular}
-\end{table}
-
-% -----------------------------------------------------------------------------
-\section{Resultados e Desafios Enfrentados}
-% -----------------------------------------------------------------------------
-
-\subsection{Resultados Experimentais}
-Para validar a corretude e a aceleração, comparou-se a solução distribuída com a execução sequencial em um nó único para instâncias determinísticas de 11 a 14 cidades. A Tabela \ref{tab:desempenho} sintetiza os resultados.
-
-\begin{table}[htbp]
-\centering
-\caption{Comparativo de Desempenho (Branch-and-Bound)}
-\label{tab:desempenho}
-\footnotesize
-\begin{tabular}{@{}cccccc@{}}
-\toprule
-\textbf{Cidades ($N$)} & \textbf{Custo Ótimo} & \textbf{Rotas Podadas} & \textbf{Tempo Seq.} & \textbf{Tempo Dist. (2 Nós)} & \textbf{Speedup} \\ \midrule
-11 & 272.1557 & 407.769    & 0,057 s & 0,075 s & 0,76$\times$ \\
-12 & 272.2616 & 1.758.488  & 0,200 s & 0,283 s & 0,71$\times$ \\
-13 & 275.5284 & 5.973.237  & 0,583 s & 0,490 s & 1,19$\times$ \\
-14 & 284.9163 & 24.180.412 & 1,887 s & 1,280 s & 1,47$\times$ \\ \bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[htbp]
-\centering
-\IfFileExists{rota_otima.png}{\includegraphics[width=0.45\textwidth]{rota_otima.png}}{}
-\caption{Visualização do circuito ótimo do TSP encontrado pelos nós distribuídos.}
+\includegraphics[width=0.46\textwidth]{rota_otima.png}
+\caption{Circuito ótimo de 12 cidades, semente 42. O quadrado é a cidade 0.}
 \label{fig:rota}
 \end{figure}
 
-Conforme previsto na literatura \cite{tanenbaum2017}, para instâncias pequenas ($N \le 11$), o custo de abertura de conexões HTTP e serialização JSON supera o ganho da paralelização. À medida que o espaço de busca cresce ($N \ge 13$), o tempo computacional predomina e o sistema alcança ganhos expressivos de \textit{speedup}.
+\section{Arquitetura}
 
-\subsection{Desafios Enfrentados}
+Há um coordenador e dois ou mais workers. Eles se falam por HTTP. O coordenador gera as cidades, monta a matriz, parte os prefixos e junta o menor custo. Cada worker é um processo com \texttt{ThreadingHTTPServer}, numa porta própria, na mesma máquina ou em outra da rede local. O coordenador recebe a lista de URLs na linha de comando.
+
+\texttt{GET /health} devolve o identificador do worker, se ele está livre e o valor do relógio. O coordenador usa isso para saber quem entra na divisão.
+
+\texttt{POST /task} leva o lote. O JSON tem \texttt{sender\_id}, \texttt{sender\_clock}, \texttt{task\_id}, a matriz de distâncias, os prefixos e um \texttt{best\_known\_cost}. A resposta 200 traz \texttt{worker\_id}, \texttt{sender\_clock}, o custo, a rota, caminhos fechados, ramos podados e o tempo local. \texttt{GET /history} devolve a trilha do relógio. \texttt{POST /crash} só existe para os testes e só age se \texttt{ALLOW\_CRASH} vale 1.
+
+\section{Web services e relógios de Lamport}
+
+Os dois requisitos escolhidos na primeira entrega continuam na base do sistema.
+
+A comunicação usa a biblioteca padrão do Python (\texttt{http.server} e \texttt{urllib}), no estilo de recurso e verbo do HTTP \cite{fielding2000}. \texttt{GET} consulta estado e \texttt{POST} pede cálculo. O corpo é JSON. Erro de conexão vira código 503 no cliente. JSON inválido no worker responde 400.
+
+O relógio de Lamport \cite{lamport1978} é um inteiro por nó, protegido por um \texttt{Lock}, porque o servidor atende mais de uma thread. As três regras estão em \texttt{LamportClock}.
+
+\begin{enumerate}
+    \item Evento local: $C_i \leftarrow C_i + 1$. É o caso de terminar um cálculo ou de resolver uma partição no próprio coordenador.
+    \item Envio: o nó incrementa o contador e grava esse valor em \texttt{sender\_clock} antes de escrever na rede.
+    \item Recepção: ao ler o relógio $C_{msg}$ da mensagem, o destino faz $C_j \leftarrow \max(C_j, C_{msg}) + 1$.
+\end{enumerate}
+
+Se $a$ aconteceu antes de $b$, o relógio de $a$ fica menor que o de $b$. Quando dois eventos têm o mesmo número, o identificador do nó desempata. Cada transição fica num histórico com o valor anterior, o posterior e, na recepção, o relógio que veio na mensagem.
+
+Um envio que não recebe resposta ainda conta como envio: o incremento da regra 2 já ocorreu. A regra 3 só roda quando a resposta chega. A seção seguinte mostra isso numa queda real.
+
+\section{Tratamento de falhas}
+
+Assumimos falha \emph{fail-stop}. O worker para. Ele não inventa um custo. Timeout, conexão recusada, conexão derrubada e resposta HTTP sem \texttt{best\_cost} são a mesma coisa para o coordenador: aquele lote não foi concluído.
+
+O tratamento tem três passos.
+
+Antes de repartir os prefixos, o coordenador chama \texttt{GET /health}. Quem não responde fica de fora, e os prefixos vão só para os workers vivos. Essa ausência não conta como falha de despacho, porque a tarefa nem saiu.
+
+Na primeira onda há um \texttt{POST /task} por worker, em paralelo. Se a chamada falha, o worker sai da lista de vivos e o lote inteiro vai para uma fila. Na segunda onda cada lote dessa fila tem uma única chance de reenvio, para o próximo worker vivo. O identificador da nova mensagem é o do lote com o sufixo \texttt{\_retry}, para a trilha de Lamport separar as duas tentativas. Se o reenvio falha, ou se não há outro worker, o coordenador executa o \textit{branch-and-bound} daquele lote no próprio processo. O evento local se chama \texttt{PARTICAO\_LOCAL}.
+
+O resultado só sai quando toda partição tem um custo. Na primeira versão a exceção era impressa e o lote sumia, então o mínimo podia deixar de ser o ótimo.
+
+Medimos três cenários com 12 cidades e semente 42. O sequencial, na mesma matriz, custa 272,2616. A Tabela~\ref{tab:falhas} junta o que o coordenador fez.
+
+\begin{table}[ht]
+\centering
+\caption{Falhas injetadas em 12 cidades (semente 42). O custo distribuído foi 272,2616 nos três casos.}
+\label{tab:falhas}
+\footnotesize
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Cenário} & \textbf{O que o coordenador fez} & \textbf{Modo} & \textbf{Custo} \\
+\midrule
+Worker 2 ausente no início & reparte tudo no worker 1 & nenhum & igual \\
+Worker 2 cai no \texttt{POST} & um reenvio ao worker 1 & reenvio & igual \\
+Nenhuma porta aberta & calcula o lote localmente & local & igual \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No segundo cenário a queda é provocada de propósito. O JSON do lote 2 pede \texttt{crash\_before\_compute}. O worker só obedece com \texttt{ALLOW\_CRASH=1}. Ele aplica a regra 3 de Lamport, porque a mensagem chegou, e em seguida o processo termina com \texttt{os.\_exit}. O coordenador vê a conexão cair. A bateria de tempo não liga essa variável.
+
+A trilha do coordenador nessa queda está na Tabela~\ref{tab:lamport}. O envio do lote 2 leva o relógio de 3 a 4. Não existe recepção desse envio. A recepção que aparece é a do lote 1, que estava saudável: $\max(4, 6)+1 = 7$. O reenvio é um envio novo, de 7 para 8, e a resposta dele faz $\max(8, 11)+1 = 12$.
+
+\begin{table}[ht]
+\centering
+\caption{Relógio do coordenador quando o worker 2 cai no meio da tarefa.}
+\label{tab:lamport}
+\footnotesize
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Evento} & \textbf{Descrição} & \textbf{Relógio} \\
+\midrule
+Envio & lote 1 para o worker 1 & $2 \to 3$ \\
+Envio & lote 2 para o worker 2 & $3 \to 4$ \\
+Recepção & resposta do lote 1 & $4 \to 7$ \\
+Envio & reenvio do lote 2 ao worker 1 & $7 \to 8$ \\
+Recepção & resposta do reenvio & $8 \to 12$ \\
+Local & agregação do mínimo & $12 \to 13$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os mesmos três cenários estão em \texttt{tests/test\_fault\_tolerance.py}, com 8 cidades, além de testes das funções que escolhem o próximo worker e que classificam uma resposta como falha. \texttt{POST /crash} sem a variável de ambiente responde 403 e o processo continua. Com a variável, o processo termina.
+
+\section{Análise de desempenho}
+
+O requisito extra desta entrega é a comparação com uma máquina só. O sequencial é o mesmo \textit{branch-and-bound} num processo, com prefixo de profundidade 1 (só a primeira cidade depois da origem). A versão distribuída corta em profundidade 2 e reparte os prefixos entre processos separados. Threads no mesmo interpretador não usam mais de um núcleo por causa do GIL, então cada worker é um processo do sistema operacional.
+
+A instância é determinística: semente 42, cidades de 11 a 14, três repetições. O tempo distribuído começa depois que os processos já estão no ar e termina quando o último lote volta. O tempo de subir o processo fica de fora. O speedup é a média sequencial dividida pela média distribuída. A eficiência é esse speedup dividido pelo número de workers. A máquina foi um Windows com processador Intel64 Family 6 Model 140.
+
+\begin{table}[ht]
+\centering
+\caption{Tempo médio em segundos e speedup contra o sequencial. Três repetições, semente 42.}
+\label{tab:tempo}
+\footnotesize
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+$N$ & Seq. & 1 worker & 2 workers & 4 workers & $S_2$ & $S_4$ \\
+\midrule
+11 & 0,087 & 0,076 & 0,076 & 0,047 & 1,14 & 1,84 \\
+12 & 0,302 & 0,316 & 0,217 & 0,207 & 1,39 & 1,45 \\
+13 & 0,830 & 0,923 & 0,736 & 0,856 & 1,13 & 0,97 \\
+14 & 2,746 & 2,891 & 2,158 & 2,175 & 1,27 & 1,26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O custo ótimo bateu com o sequencial nas 48 corridas. Em 14 cidades o custo foi 284,9163. O desvio padrão do sequencial nessa instância foi 0,069~s. Com 4 workers o desvio subiu para 0,229~s, porque a poda não reparte o tempo em partes iguais.
+
+Um worker sozinho fica mais lento que o sequencial a partir de 12 cidades: paga o HTTP e a serialização da matriz, e o corte em profundidade 2 muda a ordem da busca. Dois workers passam à frente. Em 14 cidades o tempo cai de 2,75~s para 2,16~s, speedup 1,27 e eficiência perto de 64\%.
+
+Quatro workers não sustentam o ganho. Em 13 cidades levam 0,86~s, contra 0,74~s com dois. Em 14 cidades os tempos ficam em 2,18~s e 2,16~s, e a eficiência cai para cerca de 32\%. O speedup 1,84 com 4 workers em 11 cidades cabe num intervalo em que tudo dura menos de um décimo de segundo. O desvio é grande perto da média, e esse pico não mostra que quatro nós escalam.
+
+Cada worker poda com o melhor custo que ele mesmo achou. Um limite bom num lote não chega aos outros durante a busca. Em 14 cidades o sequencial fechou 1.093 rotas e podou cerca de 15,1 milhões de ramos. Com 4 workers foram 3.989 rotas e 24,9 milhões de ramos. O ótimo é o mesmo e o trabalho total cresce, porque ramos que um limite compartilhado cortaria continuam abertos \cite{tanenbaum2017}. A Figura~\ref{fig:speedup} mostra o speedup da Tabela~\ref{tab:tempo}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.70\textwidth]{speedup.png}
+\caption{Speedup médio contra o processo sequencial. A linha tracejada é speedup 1.}
+\label{fig:speedup}
+\end{figure}
+
+\section{Desafios}
+
+O limite que não sai de um worker explica por que quatro nós não vencem dois. Cada lote poda sozinho, então o tempo da rodada é o do lote mais lento. Profundidade 1 deixava um worker com uma subárvore muito maior. Profundidade 2 alterna melhor os prefixos, e a poda ainda deixa uns lotes curtos e outros longos. O desvio de 0,229~s com 4 workers em 14 cidades vem daí.
+
+No relógio, a escolha foi incrementar no envio e não fabricar uma recepção quando a conexão cai. O sufixo \texttt{\_retry} separa a tentativa morta da que deu certo. No mesmo processo, o GIL segurava os workers num núcleo só. A medição passou a usar um processo por worker, e cada \texttt{POST} carrega a matriz inteira.
+
+\section{Papel de cada integrante}
+
+O texto foi fechado em conjunto. Na implementação, a divisão ficou assim.
+
 \begin{itemize}
-    \item \textbf{Propagação do Limite Superior (\textit{Upper Bound}):} No \textit{Branch-and-Bound} distribuído, cada trabalhador poda com base na melhor solução local. Quando um nó encontra rapidamente uma rota curta, os demais nós continuam explorando ramos que poderiam ser descartados caso houvesse comunicação periódica do melhor limite global. Este aspecto constitui uma oportunidade chave de aprimoramento para a Entrega 2.
-    \item \textbf{Granularidade de Particionamento:} Particionar o espaço com profundidade 1 gerava tarefas com desbalanceamento severo de carga; a adoção de profundidade 2 gerou prefixos suficientes para distribuir a carga homogeneamente entre os trabalhadores.
-    \item \textbf{Concorrência no Relógio de Lamport:} Em servidores multi-thread, requisições simultâneas podem causar condições de corrida no incremento do relógio; o uso de travas reentrantes garantiu a estrita consistência monotônica.
+    \item \textbf{Antônio Drumond Cota de Sousa (855947):} arquitetura mestre-trabalhador, coordenador, divisão dos prefixos e, nesta etapa, reenvio do lote e cálculo local quando não sobra worker.
+    \item \textbf{Raquel de Parde Motta (854017):} web service do worker, rotas HTTP, queda injetada (\texttt{POST /crash} e \texttt{crash\_before\_compute}) e testes de falha.
+    \item \textbf{Laura Menezes Heráclito Alves (854730):} relógio de Lamport, trava do contador e a leitura da trilha quando um envio fica sem resposta.
+    \item \textbf{Davi Ferreira Puddo (853355):} matriz de distâncias, \textit{branch-and-bound}, checagem de que o custo distribuído continua igual ao sequencial e scripts da bateria de tempo.
 \end{itemize}
 
-% -----------------------------------------------------------------------------
-\section{Divisão do Trabalho entre os Integrantes}
-% -----------------------------------------------------------------------------
-A condução do trabalho foi distribuída de forma equilibrada entre os membros do grupo:
-\begin{itemize}
-    \item \textbf{[Nome Aluno 1]:} Concepção da arquitetura distribuída Mestre-Trabalhador e desenvolvimento do módulo do Coordenador (\texttt{coordinator.py}).
-    \item \textbf{[Nome Aluno 2]:} Implementação dos Web Services do nó Trabalhador (\texttt{worker.py}) e das rotas RESTful HTTP.
-    \item \textbf{[Nome Aluno 3]:} Implementação matemática e thread-safe do Relógio Lógico de Lamport (\texttt{clock.py}) e integração causal.
-    \item \textbf{[Nome Aluno 4]:} Modelagem do algoritmo TSP, cálculo de matrizes de adjacência e mecanismo de poda \textit{Branch-and-Bound} (\texttt{tsp.py}).
-    \item \textbf{[Nome Aluno 5]:} Criação da suíte de testes unitários (\texttt{test\_system.py}), scripts de execução multi-processo e consolidação do relatório técnico.
-\end{itemize}
+\section{Conclusão e melhorias}
 
-% -----------------------------------------------------------------------------
-\section{Conclusão}
-% -----------------------------------------------------------------------------
-A primeira entrega comprovou a eficácia do uso de Web Services simples e robustos para orquestrar computações paralelas na resolução de problemas NP-difíceis. A implementação do Relógio de Lamport forneceu observabilidade determinística sobre o fluxo de execução distribuído. A base arquitetural desenvolvida encontra-se perfeitamente estruturada para receber, na Entrega 2, os mecanismos avançados de tratamento de falhas (como \textit{heartbeats} e reenvio de tarefas órfãs) e análise aprofundada de escalabilidade.
+O sistema da primeira entrega segue de pé: HTTP com JSON, sem biblioteca de comunicação extra, e relógio de Lamport nas três regras, inclusive quando a resposta não volta. O tratamento de falha cobre worker ausente antes do envio, queda durante o \texttt{POST} e a ausência de todo mundo. Nos três casos, com 12 cidades, o custo foi o do sequencial. A comparação com um processo só, em 48 corridas, mostra speedup de 1,27 com dois workers em 14 cidades. Quatro workers não pagam o seu custo nesse tamanho, porque a poda de cada lote é cega à dos outros.
+
+O passo que mais deve reduzir esse trabalho repetido é espalhar o melhor limite assim que um worker fechar uma rota boa. Outra medição útil é repetir a Tabela~\ref{tab:tempo} com os workers em máquinas distintas da rede do laboratório. O coordenador já aceita as URLs. Os números deste texto são de processos na mesma máquina, então ainda misturam pouco atraso de rede.
 
 \begin{thebibliography}{4}
 

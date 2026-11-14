@@ -1,0 +1,17 @@
+n,mode,workers,time_mean,time_stdev,speedup_mean,efficiency_mean,cost_ok
+11,distributed,1,0.0757,0.0095,1.1431,1.1431,True
+11,distributed,2,0.076,0.019,1.1381,0.569,True
+11,distributed,4,0.047,0.0084,1.8398,0.46,True
+11,sequential,1,0.0865,0.0136,1.0,1.0,True
+12,distributed,1,0.3161,0.007,0.9542,0.9542,True
+12,distributed,2,0.2167,0.0149,1.3922,0.6961,True
+12,distributed,4,0.2074,0.0035,1.4546,0.3636,True
+12,sequential,1,0.3016,0.0282,1.0,1.0,True
+13,distributed,1,0.9228,0.0461,0.8999,0.8999,True
+13,distributed,2,0.7357,0.0697,1.1287,0.5644,True
+13,distributed,4,0.8558,0.0229,0.9703,0.2426,True
+13,sequential,1,0.8304,0.012,1.0,1.0,True
+14,distributed,1,2.8913,0.1421,0.9496,0.9496,True
+14,distributed,2,2.1584,0.1096,1.2721,0.636,True
+14,distributed,4,2.1753,0.2291,1.2622,0.3156,True
+14,sequential,1,2.7456,0.0685,1.0,1.0,True

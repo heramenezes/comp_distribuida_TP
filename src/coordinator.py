@@ -14,9 +14,37 @@ from tsp import (
     generate_subproblems,
     partition_tasks,
     solve_tsp_sequential,
+    solve_tsp_branch_and_bound,
     save_tsp_plot,
 )
 from utils import http_post_json, http_get_json, send_json_response, parse_json_request
+
+
+# Proxima URL viva, ou None quando so resta executar a particao no coordenador.
+def reassign_or_local(live_urls: List[str], failed_url: str) -> Optional[str]:
+    for url in live_urls:
+        if url != failed_url:
+            return url
+    return None
+
+
+# True quando o POST /task nao trouxe um custo utilizavel.
+def classify_dispatch_failure(status_code: int, body: Optional[Dict[str, Any]]) -> bool:
+    if status_code != 200:
+        return True
+    if not body or body.get("best_cost") is None:
+        return True
+    return False
+
+
+def recovery_mode_of(reassignments: int, local_fallback_partitions: int) -> str:
+    if reassignments and local_fallback_partitions:
+        return "mixed"
+    if reassignments:
+        return "reassign"
+    if local_fallback_partitions:
+        return "local"
+    return "none"
 
 # Classe principal do Coordenador (no mestre)
 # Ele cria o problema, quebra em tarefas, manda pros workers em paralelo
@@ -47,8 +75,11 @@ class Coordinator:
         dist_matrix: List[List[float]],
         prefixes: List[List[int]],
         best_known_cost: float,
+        task_timeout: float = 120.0,
+        crash_before_compute: bool = False,
     ) -> Dict[str, Any]:
-        # Regra 2 de Lamport: incrementa antes de mandar a requisicao HTTP
+        # Regra 2 de Lamport: incrementa antes de mandar a requisicao HTTP.
+        # Se o POST falhar, o incremento fica: o envio aconteceu e nao ha receive.
         send_clock = self.clock.send_event(
             target_node=worker_url,
             description=f"DISPATCH_{task_id} ({len(prefixes)} prefixos)",
@@ -62,12 +93,16 @@ class Coordinator:
             "prefixes": prefixes,
             "best_known_cost": best_known_cost,
         }
+        if crash_before_compute:
+            payload["crash_before_compute"] = True
 
         start_http = time.perf_counter()
-        status_code, response_data = http_post_json(f"{worker_url}/task", payload, timeout=120.0)
+        status_code, response_data = http_post_json(
+            f"{worker_url}/task", payload, timeout=task_timeout
+        )
         http_latency = time.perf_counter() - start_http
 
-        if status_code != 200:
+        if classify_dispatch_failure(status_code, response_data):
             raise RuntimeError(f"Erro no worker {worker_url}: HTTP {status_code} - {response_data}")
 
         worker_id = response_data.get("worker_id", worker_url)
@@ -86,12 +121,39 @@ class Coordinator:
         return response_data
 
     # Funcao principal que orquestra a solucao do TSP
+    def _solve_partition_locally(
+        self,
+        task_id: str,
+        dist_matrix: List[List[float]],
+        prefixes: List[List[int]],
+    ) -> Dict[str, Any]:
+        # Evento interno: a particao nao foi concluida por nenhum worker.
+        self.clock.tick(f"PARTICAO_LOCAL_{task_id}")
+        result = solve_tsp_branch_and_bound(
+            dist_matrix=dist_matrix,
+            prefixes=prefixes,
+            best_known_cost=float("inf"),
+        )
+        print(f"[*] Particao {task_id} resolvida no coordenador. Custo: {result['best_cost']}")
+        return {
+            "worker_id": self.node_id,
+            "task_id": task_id,
+            "best_cost": result["best_cost"],
+            "best_route": result["best_route"],
+            "evaluated_paths": result["evaluated_paths"],
+            "pruned_branches": result["pruned_branches"],
+            "execution_time_sec": result["execution_time_sec"],
+            "local_fallback": True,
+        }
+
     def solve_distributed(
         self,
         num_cities: int = 11,
         seed: int = 42,
         prefix_depth: int = 2,
         benchmark_sequential: bool = True,
+        task_timeout: float = 120.0,
+        crash_urls: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         # Evento local: comecando a rodar
         self.clock.tick("INICIALIZA_GERACAO_PROBLEMA")
@@ -100,13 +162,14 @@ class Coordinator:
         print(f"  RESOLVENDO TSP DE FORMA DISTRIBUIDA ({num_cities} CIDADES)")
         print("=" * 70)
 
-        # 0. Verifica quais workers realmente responderam ao health check
+        # 0. Verifica quais workers realmente responderam ao health check.
+        # Ausencia aqui nao conta como failure_detected: a particao nem sai.
         worker_health = self.check_workers()
         active_workers = [url for url, ok, _ in worker_health if ok]
-        if not active_workers:
-            raise RuntimeError("Nenhum worker esta respondendo ao /health. Inicie os workers antes de rodar o coordenador!")
-        if len(active_workers) < len(self.worker_urls):
+        if active_workers and len(active_workers) < len(self.worker_urls):
             print(f"[!] AVISO: Apenas {len(active_workers)} de {len(self.worker_urls)} workers responderam. Distribuindo tarefas entre os ativos.")
+        if not active_workers:
+            print("[!] Nenhum worker respondeu ao /health. As particoes serao resolvidas no coordenador.")
 
         # 1. Gera cidades e matriz de distancia
         cities = generate_tsp_instance(num_cities=num_cities, seed=seed)
@@ -115,63 +178,136 @@ class Coordinator:
         # 2. Roda sequencial primeiro pra gente ter a referencia do speedup
         seq_result = None
         if benchmark_sequential:
-            print(f"[*] Rodando teste sequencial de referencia em 1 no so...")
+            print("[*] Rodando teste sequencial de referencia em 1 no so...")
             self.clock.tick("INICIO_BENCHMARK_SEQUENCIAL")
             seq_result = solve_tsp_sequential(dist_matrix)
             self.clock.tick("FIM_BENCHMARK_SEQUENCIAL")
             print(f"    -> Custo sequencial: {seq_result['best_cost']}")
             print(f"    -> Tempo sequencial: {seq_result['execution_time_sec']}s")
 
-        # 3. Gera os prefixos e reparte entre os workers ativos
+        # 3. Gera os prefixos. Sem worker vivo, um unico lote local.
         prefixes = generate_subproblems(num_cities=num_cities, prefix_depth=prefix_depth)
-        num_workers = len(active_workers)
-        partitions = partition_tasks(prefixes, num_partitions=num_workers)
-
         print(f"[*] Dividiu a busca em {len(prefixes)} prefixos (profundidade {prefix_depth}).")
-        print(f"[*] Repartindo entre {num_workers} workers ativos:")
-        for i, url in enumerate(active_workers):
-            print(f"    - Worker {i+1} ({url}): {len(partitions[i])} prefixos de rota")
 
-        # 4. Dispara as requisicoes HTTP pros workers ao mesmo tempo usando threads
-        dist_start_time = time.perf_counter()
-        worker_results = []
+        crash_set = set(crash_urls or [])
+        worker_results: List[Dict[str, Any]] = []
         global_best_cost = float("inf")
         global_best_route = None
         total_eval_paths = 0
         total_pruned = 0
+        failure_detected = 0
+        reassignments = 0
+        local_fallback_partitions = 0
+        failed_workers: List[str] = []
 
+        def absorb(res: Dict[str, Any]) -> None:
+            nonlocal global_best_cost, global_best_route, total_eval_paths, total_pruned
+            worker_results.append(res)
+            total_eval_paths += res.get("evaluated_paths", 0)
+            total_pruned += res.get("pruned_branches", 0)
+            cost = res.get("best_cost")
+            if cost is not None and cost < global_best_cost:
+                global_best_cost = cost
+                global_best_route = res.get("best_route")
+
+        def mark_failed(url: str) -> None:
+            if url not in failed_workers:
+                failed_workers.append(url)
+
+        dist_start_time = time.perf_counter()
         self.clock.tick("DISPARO_TAREFAS_INICIO")
 
-        with ThreadPoolExecutor(max_workers=num_workers) as executor:
-            future_to_task = {}
-            for idx, worker_url in enumerate(active_workers):
-                task_id = f"batch_{idx + 1}"
-                task_prefixes = partitions[idx]
-                future = executor.submit(
-                    self._dispatch_task_to_worker,
-                    worker_url=worker_url,
-                    task_id=task_id,
-                    dist_matrix=dist_matrix,
-                    prefixes=task_prefixes,
-                    best_known_cost=global_best_cost,
-                )
-                future_to_task[future] = task_id
+        if not active_workers:
+            local_res = self._solve_partition_locally("all", dist_matrix, prefixes)
+            local_fallback_partitions += 1
+            absorb(local_res)
+            num_workers = 0
+            partitions_expected = 1
+        else:
+            num_workers = len(active_workers)
+            partitions = partition_tasks(prefixes, num_partitions=num_workers)
+            partitions_expected = len(partitions)
+            live = list(active_workers)
+            pending: List[Dict[str, Any]] = []
 
-            # Conforme os workers vao respondendo, a gente pega o resultado
-            for future in as_completed(future_to_task):
-                task_id = future_to_task[future]
-                try:
-                    res = future.result()
-                    worker_results.append(res)
-                    total_eval_paths += res.get("evaluated_paths", 0)
-                    total_pruned += res.get("pruned_branches", 0)
+            print(f"[*] Repartindo entre {num_workers} workers ativos:")
+            for i, url in enumerate(active_workers):
+                print(f"    - Worker {i + 1} ({url}): {len(partitions[i])} prefixos de rota")
 
-                    cost = res.get("best_cost")
-                    if cost is not None and cost < global_best_cost:
-                        global_best_cost = cost
-                        global_best_route = res.get("best_route")
-                except Exception as e:
-                    print(f"[!] Erro ao processar {task_id}: {e}")
+            # Onda 1: um lote por worker vivo.
+            with ThreadPoolExecutor(max_workers=num_workers) as executor:
+                future_to_task = {}
+                for idx, worker_url in enumerate(active_workers):
+                    task_id = f"batch_{idx + 1}"
+                    task_prefixes = partitions[idx]
+                    future = executor.submit(
+                        self._dispatch_task_to_worker,
+                        worker_url,
+                        task_id,
+                        dist_matrix,
+                        task_prefixes,
+                        global_best_cost,
+                        task_timeout,
+                        worker_url in crash_set,
+                    )
+                    future_to_task[future] = (task_id, worker_url, task_prefixes)
+
+                for future in as_completed(future_to_task):
+                    task_id, worker_url, task_prefixes = future_to_task[future]
+                    try:
+                        absorb(future.result())
+                    except Exception as e:
+                        failure_detected += 1
+                        mark_failed(worker_url)
+                        if worker_url in live:
+                            live.remove(worker_url)
+                        pending.append({
+                            "task_id": task_id,
+                            "prefixes": task_prefixes,
+                            "failed_url": worker_url,
+                        })
+                        print(f"[!] Falha em {task_id} ({worker_url}): {e}")
+
+            # Onda 2: uma reatribuicao por particao. Se falhar de novo, roda local.
+            for item in pending:
+                destino = reassign_or_local(live, item["failed_url"])
+                recovered = False
+                if destino is not None:
+                    retry_id = f"{item['task_id']}_retry"
+                    print(f"[*] Reatribuindo {item['task_id']} para {destino}")
+                    try:
+                        res = self._dispatch_task_to_worker(
+                            worker_url=destino,
+                            task_id=retry_id,
+                            dist_matrix=dist_matrix,
+                            prefixes=item["prefixes"],
+                            best_known_cost=global_best_cost,
+                            task_timeout=task_timeout,
+                            crash_before_compute=False,
+                        )
+                        reassignments += 1
+                        absorb(res)
+                        recovered = True
+                    except Exception as e:
+                        failure_detected += 1
+                        mark_failed(destino)
+                        if destino in live:
+                            live.remove(destino)
+                        print(f"[!] Reatribuicao de {item['task_id']} falhou ({destino}): {e}")
+                if not recovered:
+                    local_res = self._solve_partition_locally(
+                        item["task_id"], dist_matrix, item["prefixes"]
+                    )
+                    local_fallback_partitions += 1
+                    absorb(local_res)
+
+        if len(worker_results) != partitions_expected:
+            raise RuntimeError(
+                f"Particoes incompletas: {len(worker_results)} de {partitions_expected}. "
+                "Resultado parcial nao sera publicado."
+            )
+        if global_best_cost == float("inf"):
+            raise RuntimeError("Nenhuma particao devolveu um custo.")
 
         dist_elapsed = time.perf_counter() - dist_start_time
         self.clock.tick("AGREGACAO_RESULTADOS_FIM")
@@ -187,14 +323,23 @@ class Coordinator:
         efficiency = None
         if seq_result and dist_elapsed > 0:
             speedup = round(seq_result["execution_time_sec"] / dist_elapsed, 2)
-            efficiency = round(speedup / num_workers, 2)
+            if num_workers > 0:
+                efficiency = round(speedup / num_workers, 2)
+
+        rounded_cost = round(global_best_cost, 4)
+        if seq_result is None:
+            cost_matches_sequential = None
+        elif seq_result.get("best_cost") is None:
+            cost_matches_sequential = False
+        else:
+            cost_matches_sequential = round(abs(seq_result["best_cost"] - rounded_cost), 4) == 0
 
         summary = {
             "num_cities": num_cities,
             "seed": seed,
             "prefix_depth": prefix_depth,
             "num_workers": num_workers,
-            "global_best_cost": round(global_best_cost, 4),
+            "global_best_cost": rounded_cost,
             "global_best_route": global_best_route,
             "distributed_time_sec": round(dist_elapsed, 4),
             "sequential_time_sec": seq_result["execution_time_sec"] if seq_result else None,
@@ -205,6 +350,14 @@ class Coordinator:
             "final_lamport_clock": self.clock.get_time(),
             "worker_details": worker_results,
             "lamport_history": self.clock.get_history(),
+            "failure_detected": failure_detected,
+            "reassignments": reassignments,
+            "local_fallback_partitions": local_fallback_partitions,
+            "failed_workers": failed_workers,
+            "recovery_mode": recovery_mode_of(reassignments, local_fallback_partitions),
+            "cost_matches_sequential": cost_matches_sequential,
+            "partitions_completed": len(worker_results),
+            "partitions_expected": partitions_expected,
         }
 
         self.last_solution = summary
@@ -225,8 +378,14 @@ class Coordinator:
         if s["sequential_time_sec"]:
             print(f" Tempo Sequencial:  {s['sequential_time_sec']}s (1 no local)")
             print(f" Speedup (T_seq / T_dist): {s['speedup']}x")
-            print(f" Eficiencia (Speedup / Workers): {s['efficiency'] * 100:.1f}%")
+            if s["efficiency"] is not None:
+                print(f" Eficiencia (Speedup / Workers): {s['efficiency'] * 100:.1f}%")
+            print(f" Custo confere com o sequencial: {s['cost_matches_sequential']}")
         print("-" * 70)
+        print(f" Falhas de despacho: {s['failure_detected']} | Reatribuicoes: {s['reassignments']} | Fallback local: {s['local_fallback_partitions']}")
+        print(f" Recuperacao: {s['recovery_mode']} | Particoes: {s['partitions_completed']}/{s['partitions_expected']}")
+        if s["failed_workers"]:
+            print(f" Workers que falharam: {', '.join(s['failed_workers'])}")
         print(f" Relogio Lamport Final: {s['final_lamport_clock']}")
         print("=" * 70 + "\n")
 
@@ -262,12 +421,14 @@ def make_coordinator_handler(coordinator: Coordinator):
                 seed = int(payload.get("seed", 42))
                 prefix_depth = int(payload.get("prefix_depth", 2))
                 benchmark_seq = bool(payload.get("benchmark_sequential", True))
+                task_timeout = float(payload.get("task_timeout", 120.0))
 
                 res = coordinator.solve_distributed(
                     num_cities=num_cities,
                     seed=seed,
                     prefix_depth=prefix_depth,
                     benchmark_sequential=benchmark_seq,
+                    task_timeout=task_timeout,
                 )
                 send_json_response(self, 200, res)
             else:
@@ -295,6 +456,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42, help="Seed deterministica")
     parser.add_argument("--depth", type=int, default=2, help="Profundidade do particionamento")
     parser.add_argument("--no-seq", action="store_true", help="Nao rodar o benchmark sequencial")
+    parser.add_argument("--task-timeout", type=float, default=120.0, help="Timeout de cada POST /task, em segundos")
     parser.add_argument("--serve", action="store_true", help="Iniciar como servidor web")
     parser.add_argument("--port", type=int, default=8000, help="Porta web")
     args = parser.parse_args()
@@ -309,4 +471,5 @@ if __name__ == "__main__":
             seed=args.seed,
             prefix_depth=args.depth,
             benchmark_sequential=not args.no_seq,
+            task_timeout=args.task_timeout,
         )

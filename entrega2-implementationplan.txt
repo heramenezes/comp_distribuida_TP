@@ -1,0 +1,403 @@
+PLANO DE IMPLEMENTAÇÃO — ENTREGA 2
+Computação Distribuída — PUC Minas — 2026.2
+Base: entrega 1 já pronta (TSP mestre-trabalhador, HTTP/JSON, Lamport)
+
+Este arquivo descreve só o que será feito em código, testes e artefatos de dados.
+A redação do relatório e a apresentação ficam fora daqui.
+
+
+================================================================================
+1. O QUE A ENTREGA 2 EXIGE
+================================================================================
+
+Obrigatório
+-----------
+Tratamento de falhas adequado no sistema já construído.
+O enunciado não fixa o algoritmo. O sistema precisa detectar que um nó
+não respondeu e ainda assim terminar com o resultado correto.
+
+Escolher no mínimo um
+---------------------
+(a) Controle de réplicas.
+(b) Consistência de transação distribuída (exemplo do professor: 2PC).
+(c) Análise de desempenho contra a execução do mesmo algoritmo em uma
+    única máquina, quando isso fizer sentido para o problema.
+
+O código-fonte da entrega 2 vai acompanhado de instruções de execução.
+Os números, tabelas e registros que o relatório vai citar saem dos
+scripts deste plano, em arquivos prontos.
+
+
+================================================================================
+2. O QUE VAMOS IMPLEMENTAR
+================================================================================
+
+Sobre a base da entrega 1 (coordenador + workers HTTP, TSP por prefixos,
+Branch-and-Bound, Lamport em src/clock.py):
+
+1. Tratamento de falhas por timeout e reatribuição da partição,
+   com execução local no coordenador se não sobrar worker.
+2. Análise de desempenho: o mesmo TSP sequencial em um processo
+   contra a versão distribuída, variando N e a quantidade de workers.
+   Os tempos, o speedup e a eficiência já nascem no coordenador;
+   a entrega 2 organiza a bateria e grava os arquivos.
+
+Por que estas duas
+------------------
+O problema não tem estado replicado nem transação com commit entre nós.
+Cada tarefa é uma subárvore independente e o resultado certo é o menor
+custo entre as partições. Réplicas e 2PC exigiriam inventar um estado
+que o TSP não tem.
+
+A comparação com uma máquina já existe em solve_distributed
+(benchmark_sequential, speedup, efficiency). Falta torná-la uma bateria
+repetível e gravar a saída.
+
+O relatório da entrega 1 já apontava redistribuição quando um worker cai.
+O código atual não faz isso: a exceção é impressa e a partição some,
+então o custo global pode ficar errado. Este plano corrige isso.
+
+
+================================================================================
+3. FORA DESTE PLANO
+================================================================================
+
+- Réplicas e 2PC.
+- Difusão de limite superior entre workers (bound sharing). Melhora a
+  poda, não é requisito da entrega 2, e muda o tempo de um jeito difícil
+  de comparar com o sequencial.
+- Heartbeat com thread separada e cancelamento do POST em andamento.
+  A chamada HTTP já é síncrona; timeout mais erro de conexão bastam.
+- Eleição de líder, relógio físico, exclusão mútua, gRPC.
+- Texto do artigo e slides.
+- Instâncias com N > 14. Em N = 14 o sequencial já fica na casa de
+  poucos segundos; N = 15 alonga a bateria sem mudar a conclusão.
+
+
+================================================================================
+4. MODELO DE FALHA
+================================================================================
+
+Fail-stop. O worker para de responder. Não devolve custo falso.
+A rede perde ou atrasa a resposta até o timeout. Timeout conta como falha.
+
+Três casos que o coordenador precisa cobrir:
+
+F1. Worker ausente antes do despacho.
+    GET /health falha. Esse nó não entra no particionamento.
+    Já existe em check_workers. Manter e testar.
+
+F2. Worker cai durante POST /task.
+    Conexão recusada, reset, HTTP diferente de 200, ou timeout.
+    A partição inteira volta para a fila. Outro worker vivo a executa.
+    Se ninguém estiver vivo, o coordenador roda essa partição localmente
+    com solve_tsp_branch_and_bound.
+
+F3. Todos os workers caem.
+    O coordenador resolve sozinho as partições que faltam.
+    O custo final tem de ser o mesmo do sequencial.
+
+Não tentamos recuperar um processo morto. Só o trabalho dele.
+
+Uma reatribuição por partição. Na segunda falha da mesma partição,
+o coordenador executa essa partição localmente e encerra o caso.
+Isso evita laço se a rede estiver ruim.
+
+O relógio de Lamport não muda de regra.
+- Envio que falhou ainda é um send_event: o incremento acontece antes
+  do POST, como hoje.
+- Sem resposta, não há receive_event.
+- A reatribuição é um send_event novo, para o outro nó.
+- O fallback local é um tick interno (PARTICAO_LOCAL_<task_id>).
+
+
+================================================================================
+5. RECUPERAÇÃO NO COORDENADOR
+================================================================================
+
+Arquivo: src/coordinator.py
+
+Extrair a decisão de recuperação para funções puras, testáveis sem socket:
+
+reassign_or_local(live_urls, failed_url) -> str | None
+    Devolve a primeira URL viva diferente de failed_url.
+    Devolve None se não houver. None significa fallback local.
+
+classify_dispatch_failure(status_code, body) -> bool
+    True quando a resposta não é HTTP 200 utilizável
+    (503, 500, timeout, conexão, corpo sem best_cost).
+
+Fluxo novo de solve_distributed, no lugar do "except: print e segue":
+
+1. Probe /health. live = quem respondeu 200.
+   Se live estiver vazio, gera os prefixos e resolve tudo localmente.
+   Registra mode = "local_fallback_total".
+
+2. Particiona os prefixos só entre live (partition_tasks, como hoje).
+
+3. Onda 1. Um POST /task por worker vivo, em ThreadPoolExecutor,
+   timeout configurável (argumento --task-timeout, padrão 120).
+   Sucesso: guarda o resultado.
+   Falha: marca a URL como morta e guarda a partição em pending,
+   com attempts = 1.
+
+4. Onda 2. Para cada partição em pending:
+   destino = reassign_or_local(live ainda de pé, url que falhou).
+   Se destino existir, um POST sequencial (sem pool) para esse destino.
+   Se esse POST falhar, ou se destino for None, executa a partição
+   no processo do coordenador.
+   Cada partição termina com exatamente um resultado.
+
+5. Agrega o menor custo, como hoje.
+   Uma partição sem resultado é erro de programação: levantar exceção,
+   não publicar custo parcial.
+
+6. Campos novos no dicionário de summary, além dos que já existem:
+
+   failure_detected          int
+   reassignments             int
+   local_fallback_partitions int
+   failed_workers            lista de URLs
+   recovery_mode             "none" | "reassign" | "local" | "mixed"
+   cost_matches_sequential   true/false/null
+                             (null se --no-seq)
+   partitions_completed      int
+   partitions_expected       int
+
+Impressão no _print_summary: linhas curtas com esses contadores.
+O Lamport continua no mesmo clock do coordenador.
+
+
+================================================================================
+6. INJEÇÃO DE FALHA NO WORKER
+================================================================================
+
+Arquivo: src/worker.py
+
+POST /crash
+    Só age se a variável de ambiente ALLOW_CRASH=1.
+    Sem a variável, responde 403 e não morre.
+    Com a variável, responde 200 e em seguida os._exit(1)
+    numa thread, para o processo sumir de verdade.
+    Serve para o experimento F2 com o worker já no ar.
+
+Campo opcional no JSON de POST /task: "crash_before_compute": true
+    Mesma trava ALLOW_CRASH=1.
+    Ordem: receive_event (Lamport da chegada), depois os._exit(1),
+    antes de solve_tsp_branch_and_bound.
+    O coordenador vê a conexão cair e entra na onda 2.
+    Runs normais nunca enviam esse campo. O ambiente de benchmark
+    não define ALLOW_CRASH.
+
+Nada disso altera /health, /task nem o relógio no caminho feliz.
+
+
+================================================================================
+7. TESTES
+================================================================================
+
+Arquivo novo: tests/test_fault_tolerance.py
+Os testes atuais em tests/test_system.py continuam e precisam passar.
+
+Unidade (sem rede)
+    reassign_or_local com 2 vivos devolve o outro.
+    reassign_or_local com só o URL que falhou devolve None.
+    classify_dispatch_failure(200 com best_cost) é falso.
+    classify_dispatch_failure(503), (500) e corpo vazio são verdadeiros.
+
+Integração, com workers de verdade em portas altas (evita 8001/8002
+se alguém estiver usando). Subir e derrubar no setUp/tearDown.
+
+T1. Dois workers sobem. O segundo não chega a ser incluído
+    (URL apontando para porta fechada). N = 8, seed fixa.
+    Custo distribuído == solve_tsp_sequential na mesma matriz.
+    failure_detected fica 0 nesse caso (falha vista no health,
+    particionamento já exclui o morto). partitions_completed
+    == partitions_expected.
+
+T2. Dois workers com ALLOW_CRASH=1. A tarefa do segundo leva
+    crash_before_compute. N = 8.
+    Custo == sequencial.
+    reassignments >= 1 ou local_fallback_partitions >= 1.
+    partitions_completed == partitions_expected.
+    O histórico do coordenador tem um SEND da tentativa que falhou
+    e um SEND ou um tick da recuperação, e nenhum RECEIVE da
+    tentativa morta.
+
+T3. Nenhuma URL responde. solve_distributed cai no fallback total.
+    Custo == sequencial. recovery_mode reflete fallback local.
+
+Critério único de correção: depois de F1, F2 ou F3 o melhor custo
+é o mesmo da execução sequencial na mesma matriz e na mesma seed.
+Comparar com assertAlmostEqual(..., places=4), no mesmo estilo
+de test_sequential_vs_partitioned_equivalence.
+
+
+================================================================================
+8. BATERIA DE DESEMPENHO
+================================================================================
+
+Arquivo novo: run_benchmark.py
+
+Sobe os workers como processos (o mesmo esquema de run_multiprocess.py),
+porque thread no mesmo interpretador não mede núcleo por causa do GIL.
+
+Para cada combinação, repete R vezes e guarda cada repetição.
+
+Grade padrão, tudo com seed 42 e prefix_depth 2:
+
+    N        = 11, 12, 13, 14
+    modo     = sequencial | 1 worker | 2 workers | 4 workers
+    repetição = 3
+
+Sequencial: solve_tsp_sequential no processo do script, sem HTTP.
+Distribuído: Coordinator.solve_distributed com benchmark_sequential
+False na hora de medir o distribuído (o sequencial da grade é a coluna
+à parte, para não somar os dois tempos). Uma coluna extra
+cost_ok compara o custo distribuído com o custo sequencial daquela N.
+
+Timeout de tarefa: 180 s. N = 14 com 1 worker fica perto do tempo
+sequencial mais o HTTP.
+
+Métricas de cada linha:
+    n, mode, workers, repeat, seed, depth,
+    time_sec, best_cost, cost_ok,
+    evaluated_paths, pruned_branches,
+    failure_detected, reassignments
+
+Agregado por (n, mode, workers):
+    time_mean, time_stdev,
+    speedup_mean = time_mean(sequencial daquele N) / time_mean(modo),
+    efficiency_mean = speedup_mean / workers
+        (no sequencial, workers = 1 e efficiency = 1)
+
+Speedup usa a média das repetições, não uma corrida só.
+
+Arquivo novo: run_fault_experiment.py
+
+Três cenários, N = 12, seed 42, 2 workers configurados, uma corrida
+cada (é demonstração de correção, não de tempo):
+
+    ausente_no_inicio     porta do worker 2 fechada
+    queda_durante_tarefa  crash_before_compute no worker 2
+    todos_indisponiveis   nenhuma porta aberta
+
+Cada cenário grava: custo distribuído, custo sequencial, cost_ok,
+failure_detected, reassignments, local_fallback_partitions,
+recovery_mode, time_sec, e o lamport_history do coordenador.
+
+
+================================================================================
+9. ARTEFATOS GRAVADOS
+================================================================================
+
+Pasta resultados/ (criar no script se não existir).
+
+resultados/benchmark_raw.csv
+    Uma linha por repetição. Cabeçalho com as métricas da seção 8.
+    Separador vírgula, ponto decimal. Pronto para virar tabela.
+
+resultados/benchmark_summary.csv
+    Uma linha por (n, mode, workers) com médias, desvio, speedup
+    e eficiência.
+
+resultados/benchmark_summary.json
+    O mesmo agregado, mais a grade (seed, depth, repeats, data da máquina
+    só como platform.processor / platform.system — sem inventar hardware).
+
+resultados/speedup.csv
+    n, workers, speedup_mean, efficiency_mean
+    Só os modos distribuídos. É a tabela que o relatório compara
+    com um núcleo.
+
+resultados/falhas.json
+    Lista dos três cenários da seção 8, com cost_ok e os contadores.
+    Inclui lamport_history de cada cenário.
+
+resultados/speedup.png
+    Gerar com matplotlib no mesmo padrão de save_tsp_plot (backend Agg).
+    Eixo x = N, uma linha por quantidade de workers (1, 2, 4),
+    eixo y = speedup_mean. Sem esse arquivo a tabela CSV já basta;
+    o PNG é o gráfico único da análise.
+
+Se uma corrida der cost_ok false, o script termina com código 1
+e escreve o JSON/CSV mesmo assim, para o erro ficar visível.
+A grade só está pronta quando toda linha distribuída tem cost_ok true
+e os três cenários de falha também.
+
+Não versionar lixo de execução. Acrescentar em .gitignore apenas se
+surgir cache do matplotlib fora de resultados/. Os CSV, JSON e PNG
+de resultados/ ficam no disco para o relatório; não são texto do artigo.
+
+
+================================================================================
+10. INSTRUÇÕES DE EXECUÇÃO
+================================================================================
+
+Atualizar o README com comandos, sem texto de artigo:
+
+    python tests/test_system.py
+    python tests/test_fault_tolerance.py
+    python run_local.py --cities 12
+    python run_multiprocess.py
+    python run_benchmark.py
+    python run_fault_experiment.py
+
+    # workers em máquinas da rede local (já suportado pelas URLs):
+    python src/worker.py --id worker-1 --host 0.0.0.0 --port 8001
+    python src/coordinator.py --workers http://IP1:8001 http://IP2:8002 --cities 12
+
+Mencionar ALLOW_CRASH só no comando do experimento de falha.
+A bateria não liga essa variável.
+
+run_benchmark.py aceita override para uma corrida curta durante o
+desenvolvimento:
+
+    python run_benchmark.py --cities 11 --workers 1 2 --repeats 1
+
+O padrão sem argumentos é a grade da seção 8.
+
+
+================================================================================
+11. ORDEM DE IMPLEMENTAÇÃO
+================================================================================
+
+Passo 1. Funções puras de reatribuição e classificação de falha
+         em src/coordinator.py, com os testes de unidade.
+
+Passo 2. Trocar o laço de solve_distributed pela onda 1, onda 2
+         e fallback local. Summary com os contadores novos.
+         Argumentos --task-timeout no CLI.
+
+Passo 3. POST /crash e crash_before_compute em src/worker.py,
+         ambos presos a ALLOW_CRASH=1.
+
+Passo 4. Testes T1, T2 e T3. Rodar também tests/test_system.py.
+         T2 é o que prova que a partição não é mais descartada.
+
+Passo 5. run_fault_experiment.py e resultados/falhas.json.
+         Conferir cost_ok true nos três cenários.
+
+Passo 6. run_benchmark.py, CSVs, JSON e speedup.png.
+         Conferir cost_ok true em toda linha.
+
+Passo 7. Comandos no README.
+
+Não seguir para o passo 5 com T2 falhando. O experimento de falha
+e a tabela de tempo dependem da recuperação já correta.
+
+
+================================================================================
+12. PRONTO QUANDO
+================================================================================
+
+- tests/test_system.py e tests/test_fault_tolerance.py passam.
+- Com um worker morto no meio da tarefa, o custo global é o custo
+  sequencial da mesma seed.
+- Com todos os workers fora, o custo global ainda é o sequencial.
+- resultados/benchmark_raw.csv, benchmark_summary.csv,
+  benchmark_summary.json, speedup.csv, speedup.png e falhas.json
+  existem e nenhuma linha distribuída tem cost_ok false.
+- O caminho feliz (dois workers vivos, sem ALLOW_CRASH) continua
+  igual ao da entrega 1: HTTP/JSON e Lamport nas três regras.
+- README lista os comandos da seção 10.

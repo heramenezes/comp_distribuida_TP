@@ -15,6 +15,7 @@ ENV/
 .idea/
 fontlist*.json
 tests/fontlist*.json
+resultados/.mplconfig/
 
 # LaTeX auxiliary files (if compiled locally)
 *.aux

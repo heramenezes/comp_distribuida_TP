@@ -1,0 +1,216 @@
+{
+  "num_cities": 12,
+  "seed": 42,
+  "prefix_depth": 2,
+  "scenarios": [
+    {
+      "scenario": "ausente_no_inicio",
+      "distributed_cost": 272.2616,
+      "sequential_cost": 272.2616,
+      "cost_ok": true,
+      "failure_detected": 0,
+      "reassignments": 0,
+      "local_fallback_partitions": 0,
+      "recovery_mode": "none",
+      "time_sec": 0.3167,
+      "lamport_history": [
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "INICIALIZA_GERACAO_PROBLEMA",
+          "clock_before": 0,
+          "clock_after": 1,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:28"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "DISPARO_TAREFAS_INICIO",
+          "clock_before": 1,
+          "clock_after": 2,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:30"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "SEND",
+          "description": "DISPATCH_batch_1 (110 prefixos)",
+          "clock_before": 2,
+          "clock_after": 3,
+          "remote_clock": null,
+          "remote_node": "http://127.0.0.1:19111",
+          "wall_time": "10:17:30"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "RECEIVE",
+          "description": "RESULT_batch_1 (Custo: 272.2616)",
+          "clock_before": 3,
+          "clock_after": 7,
+          "remote_clock": 6,
+          "remote_node": "worker-1",
+          "wall_time": "10:17:31"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "AGREGACAO_RESULTADOS_FIM",
+          "clock_before": 7,
+          "clock_after": 8,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:31"
+        }
+      ]
+    },
+    {
+      "scenario": "queda_durante_tarefa",
+      "distributed_cost": 272.2616,
+      "sequential_cost": 272.2616,
+      "cost_ok": true,
+      "failure_detected": 1,
+      "reassignments": 1,
+      "local_fallback_partitions": 0,
+      "recovery_mode": "reassign",
+      "time_sec": 0.3764,
+      "lamport_history": [
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "INICIALIZA_GERACAO_PROBLEMA",
+          "clock_before": 0,
+          "clock_after": 1,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "DISPARO_TAREFAS_INICIO",
+          "clock_before": 1,
+          "clock_after": 2,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "SEND",
+          "description": "DISPATCH_batch_1 (55 prefixos)",
+          "clock_before": 2,
+          "clock_after": 3,
+          "remote_clock": null,
+          "remote_node": "http://127.0.0.1:19111",
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "SEND",
+          "description": "DISPATCH_batch_2 (55 prefixos)",
+          "clock_before": 3,
+          "clock_after": 4,
+          "remote_clock": null,
+          "remote_node": "http://127.0.0.1:19112",
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "RECEIVE",
+          "description": "RESULT_batch_1 (Custo: 272.2616)",
+          "clock_before": 4,
+          "clock_after": 7,
+          "remote_clock": 6,
+          "remote_node": "worker-1",
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "SEND",
+          "description": "DISPATCH_batch_2_retry (55 prefixos)",
+          "clock_before": 7,
+          "clock_after": 8,
+          "remote_clock": null,
+          "remote_node": "http://127.0.0.1:19111",
+          "wall_time": "10:17:32"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "RECEIVE",
+          "description": "RESULT_batch_2_retry (Custo: 272.2616)",
+          "clock_before": 8,
+          "clock_after": 12,
+          "remote_clock": 11,
+          "remote_node": "worker-1",
+          "wall_time": "10:17:33"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "AGREGACAO_RESULTADOS_FIM",
+          "clock_before": 12,
+          "clock_after": 13,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:33"
+        }
+      ]
+    },
+    {
+      "scenario": "todos_indisponiveis",
+      "distributed_cost": 272.2616,
+      "sequential_cost": 272.2616,
+      "cost_ok": true,
+      "failure_detected": 0,
+      "reassignments": 0,
+      "local_fallback_partitions": 1,
+      "recovery_mode": "local",
+      "time_sec": 0.3883,
+      "lamport_history": [
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "INICIALIZA_GERACAO_PROBLEMA",
+          "clock_before": 0,
+          "clock_after": 1,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:33"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "DISPARO_TAREFAS_INICIO",
+          "clock_before": 1,
+          "clock_after": 2,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:37"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "PARTICAO_LOCAL_all",
+          "clock_before": 2,
+          "clock_after": 3,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:37"
+        },
+        {
+          "node_id": "coordinator",
+          "type": "INTERNAL",
+          "description": "AGREGACAO_RESULTADOS_FIM",
+          "clock_before": 3,
+          "clock_after": 4,
+          "remote_clock": null,
+          "remote_node": null,
+          "wall_time": "10:17:37"
+        }
+      ]
+    }
+  ]
+}

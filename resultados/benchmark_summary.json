@@ -1,0 +1,180 @@
+{
+  "seed": 42,
+  "depth": 2,
+  "repeats": 3,
+  "cities": [
+    11,
+    12,
+    13,
+    14
+  ],
+  "workers": [
+    1,
+    2,
+    4
+  ],
+  "platform_system": "Windows",
+  "platform_processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "rows": [
+    {
+      "n": 11,
+      "mode": "distributed",
+      "workers": 1,
+      "time_mean": 0.0757,
+      "time_stdev": 0.0095,
+      "speedup_mean": 1.1431,
+      "efficiency_mean": 1.1431,
+      "cost_ok": true
+    },
+    {
+      "n": 11,
+      "mode": "distributed",
+      "workers": 2,
+      "time_mean": 0.076,
+      "time_stdev": 0.019,
+      "speedup_mean": 1.1381,
+      "efficiency_mean": 0.569,
+      "cost_ok": true
+    },
+    {
+      "n": 11,
+      "mode": "distributed",
+      "workers": 4,
+      "time_mean": 0.047,
+      "time_stdev": 0.0084,
+      "speedup_mean": 1.8398,
+      "efficiency_mean": 0.46,
+      "cost_ok": true
+    },
+    {
+      "n": 11,
+      "mode": "sequential",
+      "workers": 1,
+      "time_mean": 0.0865,
+      "time_stdev": 0.0136,
+      "speedup_mean": 1.0,
+      "efficiency_mean": 1.0,
+      "cost_ok": true
+    },
+    {
+      "n": 12,
+      "mode": "distributed",
+      "workers": 1,
+      "time_mean": 0.3161,
+      "time_stdev": 0.007,
+      "speedup_mean": 0.9542,
+      "efficiency_mean": 0.9542,
+      "cost_ok": true
+    },
+    {
+      "n": 12,
+      "mode": "distributed",
+      "workers": 2,
+      "time_mean": 0.2167,
+      "time_stdev": 0.0149,
+      "speedup_mean": 1.3922,
+      "efficiency_mean": 0.6961,
+      "cost_ok": true
+    },
+    {
+      "n": 12,
+      "mode": "distributed",
+      "workers": 4,
+      "time_mean": 0.2074,
+      "time_stdev": 0.0035,
+      "speedup_mean": 1.4546,
+      "efficiency_mean": 0.3636,
+      "cost_ok": true
+    },
+    {
+      "n": 12,
+      "mode": "sequential",
+      "workers": 1,
+      "time_mean": 0.3016,
+      "time_stdev": 0.0282,
+      "speedup_mean": 1.0,
+      "efficiency_mean": 1.0,
+      "cost_ok": true
+    },
+    {
+      "n": 13,
+      "mode": "distributed",
+      "workers": 1,
+      "time_mean": 0.9228,
+      "time_stdev": 0.0461,
+      "speedup_mean": 0.8999,
+      "efficiency_mean": 0.8999,
+      "cost_ok": true
+    },
+    {
+      "n": 13,
+      "mode": "distributed",
+      "workers": 2,
+      "time_mean": 0.7357,
+      "time_stdev": 0.0697,
+      "speedup_mean": 1.1287,
+      "efficiency_mean": 0.5644,
+      "cost_ok": true
+    },
+    {
+      "n": 13,
+      "mode": "distributed",
+      "workers": 4,
+      "time_mean": 0.8558,
+      "time_stdev": 0.0229,
+      "speedup_mean": 0.9703,
+      "efficiency_mean": 0.2426,
+      "cost_ok": true
+    },
+    {
+      "n": 13,
+      "mode": "sequential",
+      "workers": 1,
+      "time_mean": 0.8304,
+      "time_stdev": 0.012,
+      "speedup_mean": 1.0,
+      "efficiency_mean": 1.0,
+      "cost_ok": true
+    },
+    {
+      "n": 14,
+      "mode": "distributed",
+      "workers": 1,
+      "time_mean": 2.8913,
+      "time_stdev": 0.1421,
+      "speedup_mean": 0.9496,
+      "efficiency_mean": 0.9496,
+      "cost_ok": true
+    },
+    {
+      "n": 14,
+      "mode": "distributed",
+      "workers": 2,
+      "time_mean": 2.1584,
+      "time_stdev": 0.1096,
+      "speedup_mean": 1.2721,
+      "efficiency_mean": 0.636,
+      "cost_ok": true
+    },
+    {
+      "n": 14,
+      "mode": "distributed",
+      "workers": 4,
+      "time_mean": 2.1753,
+      "time_stdev": 0.2291,
+      "speedup_mean": 1.2622,
+      "efficiency_mean": 0.3156,
+      "cost_ok": true
+    },
+    {
+      "n": 14,
+      "mode": "sequential",
+      "workers": 1,
+      "time_mean": 2.7456,
+      "time_stdev": 0.0685,
+      "speedup_mean": 1.0,
+      "efficiency_mean": 1.0,
+      "cost_ok": true
+    }
+  ]
+}
