@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trabalho Prático — Computação Distribuída</title>
+</head>
+<body>
+  <header>
+    <p>PONTIFÍCIA UNIVERSIDADE CATÓLICA DE MINAS GERAIS</p>
+    <p>Instituto de Ciências Exatas e Informática</p>
+    <p>Computação Distribuída — Ciência da Computação, Coração Eucarístico, 2026.2</p>
+    <h1>Trabalho Prático</h1>
+    <p>Prof. Luigi D. C. Soares</p>
+  </header>
+
+  <p><strong>Objetivo.</strong> O objetivo deste trabalho prático é permitir que os alunos se aprofundem no estudo e desenvolvimento de sistemas distribuídos. Os alunos deverão se organizar em grupos e, em conjunto, projetar e implementar uma solução distribuída para resolver um problema de sua escolha, dentro do contexto de computação distribuída.</p>
+
+  <h2>1 Formação de grupos</h2>
+  <p>Para o desenvolvimento deste trabalho prático, os alunos devem formar grupos de 4 a 6 pessoas. Cada grupo escolherá um tema para o desenvolvimento do sistema distribuído.</p>
+
+  <h2>2 Escolha do tema</h2>
+  <p>O tema do trabalho será escolhido pelo próprio grupo, podendo ser uma das opções sugeridas abaixo ou um tema alternativo aprovado pelo professor. O sistema distribuído desenvolvido deverá implementar algum tipo de problema computacional complexo que pode ser dividido em várias unidades de trabalho que são executadas de maneira distribuída em diferentes máquinas.</p>
+  <p>Sugestões de temas (exemplos):</p>
+  <ol>
+    <li><strong>Algoritmo Genético Distribuído:</strong> Desenvolver um sistema distribuído que execute um algoritmo genético com o objetivo de encontrar uma solução para um determinado problema. Neste caso, cada grupo de nós do sistema poderá ser responsável por uma parte da população e a troca de indivíduos será feita entre nós, simulando a evolução de forma distribuída.</li>
+    <li><strong>Algoritmo de Colônia de Formigas Distribuído:</strong> Implementar um sistema distribuído que execute um algoritmo de colônia de formigas, onde cada nó do sistema pode simular um grupo de formigas que busca por soluções, por exemplo.</li>
+    <li><strong>Algoritmo de Segmentação de Imagens Distribuído:</strong> Criar um sistema distribuído que aplique algoritmos de segmentação de imagens, como o algoritmo SLIC (Simple Linear Iterative Clustering), que deve ser distribuído entre várias máquinas para acelerar o processamento de grandes imagens, por exemplo.</li>
+    <li><strong>Simulação de um Sistema de Comunicação entre Nós Distribuídos:</strong> Criar um sistema distribuído em que múltiplos nós se comunicam para resolver um problema em tempo real, como uma rede de sensores.</li>
+    <li><strong>Resolução de um Problema de Otimização:</strong> Desenvolver um sistema distribuído que utilize técnicas de otimização, dividindo as tarefas entre múltiplos nós.</li>
+    <li><strong>Algoritmos de Machine Learning Distribuídos:</strong> Desenvolver um sistema distribuído para aprendizado e/ou análise de grandes volumes de dados em tempo real, utilizando algoritmos de aprendizado de máquina.</li>
+    <li><strong>Desenvolvimento de um Sistema de Banco de Dados Distribuído:</strong> Implementar um sistema de banco de dados simples com replicação e consistência distribuída, onde as informações são armazenadas e acessadas por vários nós do sistema.</li>
+    <li><strong>Desenvolvimento de um Sistema de Jogo “Online”:</strong> Criar um sistema para um jogo multiplayer online, onde os jogadores se conectam a servidores distribuídos, e o estado do jogo é compartilhado entre vários nós.</li>
+    <li><strong>Sistema de Recomendação Distribuído:</strong> Criar um sistema de recomendação distribuído para sugerir produtos, músicas, filmes, entre outros. O sistema deve ser capaz de processar grandes volumes de dados e entregar recomendações personalizadas de forma eficiente, utilizando técnicas de aprendizado de máquina ou filtragem colaborativa, por exemplo.</li>
+  </ol>
+
+  <h2>3 Requisitos</h2>
+  <ol>
+    <li>O sistema deve ser distribuído, com pelo menos dois nós, podendo ser executado em máquinas conectadas à uma rede local.</li>
+    <li>O sistema deve ser capaz de realizar operações paralelizadas de forma eficiente e lidar com falhas de comunicação entre os nós.</li>
+    <li>Os alunos podem utilizar bibliotecas já disponíveis para facilitar a comunicação entre máquinas. Contudo, cada grupo deve implementar manualmente alguns algoritmos/protocolos de acordo com os requisitos de cada entrega, conforme detalhado a seguir.</li>
+  </ol>
+
+  <h2>4 Entregas</h2>
+
+  <h3>4.1 Primeira entrega</h3>
+  <p><strong>Requisitos.</strong> Os alunos deverão incorporar na implementação pelo menos dois dos seguintes requisitos:</p>
+  <ul>
+    <li>Utilizar RPC (sugestão: framework gRPC <a href="https://grpc.io/">https://grpc.io/</a>).</li>
+    <li>Implementar um método de sincronização de relógios físicos.</li>
+    <li>Implementar um método de sincronização de relógios lógicos.</li>
+    <li>Implementar um método de eleição de líder.</li>
+    <li>Implementar um método de controle de concorrência/exclusão mútua distribuída.</li>
+    <li>Utilização de web services.</li>
+  </ul>
+  <p><strong>Entrega.</strong> Relatório PDF de até 4 páginas, seguindo o template de artigo da SBC, contendo (no mínimo):</p>
+  <ul>
+    <li>Explicação do problema escolhido.</li>
+    <li>Detalhamento da arquitetura do sistema. (quem troca mensagem com quem e qual o conteúdo das principais mensagens, qual o papel de cada entidade, etc.).</li>
+    <li>Detalhamento da implementação dos requisitos escolhidos na seção anterior.</li>
+    <li>Desafios e problemas encontrados durante a implementação.</li>
+    <li>Um breve resumo sobre o papel de cada aluno na condução do trabalho.</li>
+  </ul>
+
+  <h3>4.2 Segunda entrega</h3>
+  <p><strong>Requisitos.</strong> Na segunda entrega, os alunos deverão avançar sobre a base construída na primeira etapa. Para esta fase, é obrigatório implementar métodos adequados para o tratamento de falhas no sistema.</p>
+  <p>Além disso, os grupos deverão escolher no mínimo um dos seguintes requisitos para expandir o projeto:</p>
+  <ul>
+    <li>Implementação de algoritmos para controle de réplicas.</li>
+    <li>Implementação de algoritmos para garantia de consistência em transações distribuídas (por exemplo, Two-Phase Commit - 2PC).</li>
+    <li>Realizar uma análise do desempenho do sistema (quando cabível) se comparado, por exemplo, à execução do algoritmo escolhido em uma única máquina.</li>
+  </ul>
+  <p><strong>Entrega.</strong> Os alunos deverão expandir o relatório da entrega anterior, ampliando o conteúdo para até 6 páginas, seguindo o mesmo template da entrega anterior e acrescentando (no mínimo) ao conteúdo anterior:</p>
+  <ul>
+    <li>Detalhamento dos métodos de tratamento de falha implementados e testes realizados.</li>
+    <li>Detalhamento da implementação dos requisitos escolhidos na seção anterior.</li>
+    <li>Conclusão e possíveis melhorias para o futuro.</li>
+    <li><strong>Observação:</strong> o texto anterior pode ser modificado (ou até resumido, caso necessário) a vontade para se adaptar ao novo texto sendo incluído. Mantenha as seções da entrega anterior, incluindo uma atualização sobre o papel de cada aluno e sobre os desafios encontrados.</li>
+  </ul>
+  <p>Além do relatório, para a segunda entrega os alunos também devem enviar o código-fonte implementado, junto de instruções de como executá-lo.</p>
+  <p><strong>Apresentação.</strong> Para a segunda entrega, cada grupo deverá realizar uma apresentação de até 10 minutos, demonstrando brevemente como o sistema foi desenvolvido, explicando a arquitetura, demonstrando o funcionamento do sistema e os resultados obtidos.</p>
+  <p><strong>Observação importante:</strong> Durante a apresentação, espera-se que todos os alunos do grupo sejam capazes de responder perguntas básicas a respeito do sistema implementado em um contexto geral. Além disso, cada aluno deve ser capaz de responder com clareza às perguntas relacionadas especificamente às partes do trabalho em que atuou diretamente. Caso os alunos não consigam responder, a nota do grupo como um todo poderá ser prejudicada.</p>
+
+  <h2>5 Avaliação</h2>
+  <p>A avaliação do trabalho será feita com base nos seguintes critérios:</p>
+  <ol>
+    <li>
+      Qualidade e clareza da documentação técnica.
+      <p><strong>Importante:</strong> O uso de ferramentas de IA é válido como forma de auxiliar na escrita, corrigindo erros ou apontando melhorias, por exemplo. Entregas com textos (praticamente) gerados de forma automática serão desconsideradas. A capacidade dos alunos saberem organizar suas ideias em texto também é avaliada.</p>
+    </li>
+    <li>
+      Originalidade e complexidade do tema escolhido.
+      <p><strong>Observação:</strong> Grupos que optarem por se arriscar mais e lidar com problemas mais complexos serão recompensados, independentemente do funcionamento/desempenho final do sistema. Grupos que optarem por implementações mais simples serão avaliados de forma proporcional, conforme o critério do professor.</p>
+    </li>
+    <li>Implementação conforme os requisitos listados anteriormente.</li>
+    <li>Funcionamento do sistema distribuído.</li>
+    <li>Qualidade e clareza da apresentação.</li>
+    <li>Capacidade do grupo de responder às perguntas realizadas pelo professor.</li>
+  </ol>
+
+  <h2>6 Data e pontuação</h2>
+  <ul>
+    <li>
+      Entrega 1:
+      <ul>
+        <li>Data de entrega: consultar a tarefa cadastrada no Canvas.</li>
+        <li>Pontuação: 10 pontos.</li>
+      </ul>
+    </li>
+    <li>
+      Entrega 2:
+      <ul>
+        <li>Data de entrega: consultar a tarefa cadastrada no Canvas.</li>
+        <li>Data de apresentação: consultar o dia previsto no arquivo de plano de disciplina no Canvas.</li>
+        <li>Pontuação: 20 pontos.</li>
+      </ul>
+    </li>
+  </ul>
+</body>
+</html>
