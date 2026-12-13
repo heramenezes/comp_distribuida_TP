@@ -15,7 +15,7 @@ python run_benchmark.py
 python run_fault_experiment.py
 ```
 
-`run_local.py` sobe os workers em threads no mesmo processo. `run_multiprocess.py`, `run_benchmark.py` e `run_fault_experiment.py` sobem um processo por worker.
+`run_local.py` sobe um processo por worker e imprime a linha do tempo de Lamport. `run_multiprocess.py`, `run_benchmark.py` e `run_fault_experiment.py` tambem sobem um processo por worker.
 
 Corrida curta da bateria:
 

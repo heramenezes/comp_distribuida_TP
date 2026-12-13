@@ -54,10 +54,10 @@ def wait_health(url, timeout=10.0):
     return False
 
 
-def sequential_once(num_cities, seed):
+def sequential_once(num_cities, seed, depth):
     cities = generate_tsp_instance(num_cities=num_cities, seed=seed)
     matrix = compute_distance_matrix(cities)
-    result = solve_tsp_sequential(matrix)
+    result = solve_tsp_sequential(matrix, prefix_depth=depth)
     return result["execution_time_sec"], result["best_cost"], result["evaluated_paths"], result["pruned_branches"]
 
 
@@ -149,6 +149,8 @@ def aggregate(raw_rows):
         else:
             speedup = seq_mean[n] / mean
             efficiency = speedup / workers
+        evaluated = [row["evaluated_paths"] for row in rows]
+        pruned = [row["pruned_branches"] for row in rows]
         summary.append({
             "n": n,
             "mode": mode,
@@ -157,6 +159,8 @@ def aggregate(raw_rows):
             "time_stdev": round(stdev, 4),
             "speedup_mean": None if speedup is None else round(speedup, 4),
             "efficiency_mean": None if efficiency is None else round(efficiency, 4),
+            "evaluated_paths_mean": round(statistics.mean(evaluated), 1),
+            "pruned_branches_mean": round(statistics.mean(pruned), 1),
             "cost_ok": all(row["cost_ok"] for row in rows),
         })
     return summary
@@ -178,12 +182,12 @@ def main():
 
     reference_cost = {}
     for n in args.cities:
-        _time_sec, best_cost, _evaluated, _pruned = sequential_once(n, args.seed)
+        _time_sec, best_cost, _evaluated, _pruned = sequential_once(n, args.seed, args.depth)
         reference_cost[n] = best_cost
 
     for n in args.cities:
         for repeat in range(1, args.repeats + 1):
-            time_sec, best_cost, evaluated, pruned = sequential_once(n, args.seed)
+            time_sec, best_cost, evaluated, pruned = sequential_once(n, args.seed, args.depth)
             cost_ok = round(abs(best_cost - reference_cost[n]), 4) == 0
             any_bad = any_bad or not cost_ok
             raw_rows.append({
@@ -275,7 +279,8 @@ def main():
     ]
     summary_fields = [
         "n", "mode", "workers", "time_mean", "time_stdev",
-        "speedup_mean", "efficiency_mean", "cost_ok",
+        "speedup_mean", "efficiency_mean",
+        "evaluated_paths_mean", "pruned_branches_mean", "cost_ok",
     ]
     speedup_fields = ["n", "workers", "speedup_mean", "efficiency_mean"]
 

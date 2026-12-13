@@ -133,18 +133,21 @@ def solve_tsp_branch_and_bound(
 
     elapsed = time.perf_counter() - start_time
 
+    # Sem circuito fechado nesta chamada, nao devolve o limite recebido como se fosse solucao.
+    reported_cost = round(best_cost, 4) if best_route is not None else None
     return {
-        "best_cost": round(best_cost, 4) if best_cost < float("inf") else None,
+        "best_cost": reported_cost,
         "best_route": best_route,
         "evaluated_paths": evaluated_paths,
         "pruned_branches": pruned_branches,
         "execution_time_sec": round(elapsed, 4),
     }
 
-# Roda o algoritmo inteiro num no so pra gente ter a referencia (benchmark) de speedup
-def solve_tsp_sequential(dist_matrix: List[List[float]]) -> Dict[str, Any]:
+# Roda o algoritmo inteiro num no so, com um unico limite global.
+# A profundidade padrao e a mesma da busca distribuida.
+def solve_tsp_sequential(dist_matrix: List[List[float]], prefix_depth: int = 2) -> Dict[str, Any]:
     num_cities = len(dist_matrix)
-    prefixes = generate_subproblems(num_cities, prefix_depth=1)
+    prefixes = generate_subproblems(num_cities, prefix_depth=prefix_depth)
     return solve_tsp_branch_and_bound(dist_matrix, prefixes)
 
 

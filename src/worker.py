@@ -44,8 +44,7 @@ def make_handler_class(worker: WorkerNode):
         # Rotas GET: health check e status
         def do_GET(self):
             if self.path in ("/health", "/status", "/"):
-                # conta como um evento local de consulta
-                worker.clock.tick(f"STATUS_CHECK vindo de {self.client_address[0]}")
+                # Consulta de vida nao entra no relogio: nao carrega carimbo do coordenador.
                 send_json_response(self, 200, worker.get_status())
             elif self.path == "/history":
                 send_json_response(self, 200, {"history": worker.clock.get_history()})

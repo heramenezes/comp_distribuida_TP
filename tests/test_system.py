@@ -123,6 +123,11 @@ class TestTSPOptimization(unittest.TestCase):
         calc_dist = calculate_route_distance(seq_res["best_route"], self.dist_matrix)
         self.assertAlmostEqual(calc_dist, seq_res["best_cost"], places=4)
 
+    def test_empty_prefixes_do_not_echo_bound(self):
+        result = solve_tsp_branch_and_bound(self.dist_matrix, [], best_known_cost=123.4567)
+        self.assertIsNone(result["best_cost"])
+        self.assertIsNone(result["best_route"])
+
 # Testes de serializacao json
 class TestWebServicePayloads(unittest.TestCase):
 

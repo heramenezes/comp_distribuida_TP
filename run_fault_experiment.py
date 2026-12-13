@@ -88,7 +88,7 @@ def solve(worker_urls, crash_urls=None, task_timeout=60.0):
 def main():
     cities = generate_tsp_instance(num_cities=N, seed=SEED)
     matrix = compute_distance_matrix(cities)
-    sequential_cost = solve_tsp_sequential(matrix)["best_cost"]
+    sequential_cost = solve_tsp_sequential(matrix, prefix_depth=DEPTH)["best_cost"]
 
     url_a = f"http://127.0.0.1:{PORT_A}"
     url_b = f"http://127.0.0.1:{PORT_B}"

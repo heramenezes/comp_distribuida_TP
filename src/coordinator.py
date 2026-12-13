@@ -28,17 +28,23 @@ def reassign_or_local(live_urls: List[str], failed_url: str) -> Optional[str]:
     return None
 
 
-# True quando o POST /task nao trouxe um custo utilizavel.
+# True quando o POST /task nao trouxe uma resposta concluida.
+# HTTP 200 com best_cost null e particao terminada sem candidato, nao falha.
 def classify_dispatch_failure(status_code: int, body: Optional[Dict[str, Any]]) -> bool:
     if status_code != 200:
         return True
-    if not body or body.get("best_cost") is None:
+    if not isinstance(body, dict) or "best_cost" not in body:
         return True
     return False
 
 
-def recovery_mode_of(reassignments: int, local_fallback_partitions: int) -> str:
-    if reassignments and local_fallback_partitions:
+def recovery_mode_of(
+    reassignments: int,
+    local_fallback_partitions: int,
+    reassignment_attempts: int = 0,
+) -> str:
+    attempted = reassignment_attempts > 0 or reassignments > 0
+    if attempted and local_fallback_partitions:
         return "mixed"
     if reassignments:
         return "reassign"
@@ -154,6 +160,7 @@ class Coordinator:
         benchmark_sequential: bool = True,
         task_timeout: float = 120.0,
         crash_urls: Optional[List[str]] = None,
+        save_plot: Optional[str] = None,
     ) -> Dict[str, Any]:
         # Evento local: comecando a rodar
         self.clock.tick("INICIALIZA_GERACAO_PROBLEMA")
@@ -180,7 +187,7 @@ class Coordinator:
         if benchmark_sequential:
             print("[*] Rodando teste sequencial de referencia em 1 no so...")
             self.clock.tick("INICIO_BENCHMARK_SEQUENCIAL")
-            seq_result = solve_tsp_sequential(dist_matrix)
+            seq_result = solve_tsp_sequential(dist_matrix, prefix_depth=prefix_depth)
             self.clock.tick("FIM_BENCHMARK_SEQUENCIAL")
             print(f"    -> Custo sequencial: {seq_result['best_cost']}")
             print(f"    -> Tempo sequencial: {seq_result['execution_time_sec']}s")
@@ -197,6 +204,7 @@ class Coordinator:
         total_pruned = 0
         failure_detected = 0
         reassignments = 0
+        reassignment_attempts = 0
         local_fallback_partitions = 0
         failed_workers: List[str] = []
 
@@ -273,6 +281,7 @@ class Coordinator:
                 destino = reassign_or_local(live, item["failed_url"])
                 recovered = False
                 if destino is not None:
+                    reassignment_attempts += 1
                     retry_id = f"{item['task_id']}_retry"
                     print(f"[*] Reatribuindo {item['task_id']} para {destino}")
                     try:
@@ -312,11 +321,10 @@ class Coordinator:
         dist_elapsed = time.perf_counter() - dist_start_time
         self.clock.tick("AGREGACAO_RESULTADOS_FIM")
 
-        # Gera o grafico 2D da rota otima se tiver matplotlib
-        if global_best_route:
-            plot_ok = save_tsp_plot(cities, global_best_route, "relatorio/rota_otima.png")
+        if save_plot and global_best_route:
+            plot_ok = save_tsp_plot(cities, global_best_route, save_plot)
             if plot_ok:
-                print("[*] Grafico do circuito salvo em: relatorio/rota_otima.png")
+                print(f"[*] Grafico do circuito salvo em: {save_plot}")
 
         # 5. Calcula as metricas de speedup e eficiencia
         speedup = None
@@ -354,7 +362,9 @@ class Coordinator:
             "reassignments": reassignments,
             "local_fallback_partitions": local_fallback_partitions,
             "failed_workers": failed_workers,
-            "recovery_mode": recovery_mode_of(reassignments, local_fallback_partitions),
+            "recovery_mode": recovery_mode_of(
+                reassignments, local_fallback_partitions, reassignment_attempts
+            ),
             "cost_matches_sequential": cost_matches_sequential,
             "partitions_completed": len(worker_results),
             "partitions_expected": partitions_expected,
@@ -459,6 +469,7 @@ if __name__ == "__main__":
     parser.add_argument("--task-timeout", type=float, default=120.0, help="Timeout de cada POST /task, em segundos")
     parser.add_argument("--serve", action="store_true", help="Iniciar como servidor web")
     parser.add_argument("--port", type=int, default=8000, help="Porta web")
+    parser.add_argument("--plot", action="store_true", help="Grava a rota em resultados/rota_otima.png")
     args = parser.parse_args()
 
     coord = Coordinator(worker_urls=args.workers)
@@ -472,4 +483,5 @@ if __name__ == "__main__":
             prefix_depth=args.depth,
             benchmark_sequential=not args.no_seq,
             task_timeout=args.task_timeout,
+            save_plot="resultados/rota_otima.png" if args.plot else None,
         )

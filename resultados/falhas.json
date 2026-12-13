@@ -12,7 +12,7 @@
       "reassignments": 0,
       "local_fallback_partitions": 0,
       "recovery_mode": "none",
-      "time_sec": 0.3167,
+      "time_sec": 0.3983,
       "lamport_history": [
         {
           "node_id": "coordinator",
@@ -22,7 +22,7 @@
           "clock_after": 1,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:28"
+          "wall_time": "13:16:54"
         },
         {
           "node_id": "coordinator",
@@ -32,7 +32,7 @@
           "clock_after": 2,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:30"
+          "wall_time": "13:16:56"
         },
         {
           "node_id": "coordinator",
@@ -42,7 +42,7 @@
           "clock_after": 3,
           "remote_clock": null,
           "remote_node": "http://127.0.0.1:19111",
-          "wall_time": "10:17:30"
+          "wall_time": "13:16:56"
         },
         {
           "node_id": "coordinator",
@@ -52,7 +52,7 @@
           "clock_after": 7,
           "remote_clock": 6,
           "remote_node": "worker-1",
-          "wall_time": "10:17:31"
+          "wall_time": "13:16:57"
         },
         {
           "node_id": "coordinator",
@@ -62,7 +62,7 @@
           "clock_after": 8,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:31"
+          "wall_time": "13:16:57"
         }
       ]
     },
@@ -75,7 +75,7 @@
       "reassignments": 1,
       "local_fallback_partitions": 0,
       "recovery_mode": "reassign",
-      "time_sec": 0.3764,
+      "time_sec": 0.4175,
       "lamport_history": [
         {
           "node_id": "coordinator",
@@ -85,7 +85,7 @@
           "clock_after": 1,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:57"
         },
         {
           "node_id": "coordinator",
@@ -95,7 +95,7 @@
           "clock_after": 2,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:57"
         },
         {
           "node_id": "coordinator",
@@ -105,7 +105,7 @@
           "clock_after": 3,
           "remote_clock": null,
           "remote_node": "http://127.0.0.1:19111",
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:57"
         },
         {
           "node_id": "coordinator",
@@ -115,7 +115,7 @@
           "clock_after": 4,
           "remote_clock": null,
           "remote_node": "http://127.0.0.1:19112",
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:57"
         },
         {
           "node_id": "coordinator",
@@ -125,7 +125,7 @@
           "clock_after": 7,
           "remote_clock": 6,
           "remote_node": "worker-1",
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:58"
         },
         {
           "node_id": "coordinator",
@@ -135,17 +135,17 @@
           "clock_after": 8,
           "remote_clock": null,
           "remote_node": "http://127.0.0.1:19111",
-          "wall_time": "10:17:32"
+          "wall_time": "13:16:58"
         },
         {
           "node_id": "coordinator",
           "type": "RECEIVE",
-          "description": "RESULT_batch_2_retry (Custo: 272.2616)",
+          "description": "RESULT_batch_2_retry (Custo: None)",
           "clock_before": 8,
           "clock_after": 12,
           "remote_clock": 11,
           "remote_node": "worker-1",
-          "wall_time": "10:17:33"
+          "wall_time": "13:16:58"
         },
         {
           "node_id": "coordinator",
@@ -155,7 +155,7 @@
           "clock_after": 13,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:33"
+          "wall_time": "13:16:58"
         }
       ]
     },
@@ -168,7 +168,7 @@
       "reassignments": 0,
       "local_fallback_partitions": 1,
       "recovery_mode": "local",
-      "time_sec": 0.3883,
+      "time_sec": 0.3736,
       "lamport_history": [
         {
           "node_id": "coordinator",
@@ -178,7 +178,7 @@
           "clock_after": 1,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:33"
+          "wall_time": "13:16:58"
         },
         {
           "node_id": "coordinator",
@@ -188,7 +188,7 @@
           "clock_after": 2,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:37"
+          "wall_time": "13:17:02"
         },
         {
           "node_id": "coordinator",
@@ -198,7 +198,7 @@
           "clock_after": 3,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:37"
+          "wall_time": "13:17:02"
         },
         {
           "node_id": "coordinator",
@@ -208,7 +208,7 @@
           "clock_after": 4,
           "remote_clock": null,
           "remote_node": null,
-          "wall_time": "10:17:37"
+          "wall_time": "13:17:02"
         }
       ]
     }
