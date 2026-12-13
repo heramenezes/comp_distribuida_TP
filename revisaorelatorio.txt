@@ -1,0 +1,116 @@
+REVISAO DO RELATORIO ESCRITO
+Trabalho pratico de Computacao Distribuida
+Escopo: somente o texto de relatorio/segundaentrega.tex. O codigo nao foi revisado. A apresentacao nao foi revista. Nenhuma correcao abaixo foi aplicada no artigo.
+
+O texto examinado e o da segunda entrega. relatorio/RELATORIO_SBC.md passou a relatorio/primeiraentrega.md e relatorio/artigo_sbc.tex passou a relatorio/segundaentrega.tex. A primeira frase de primeiraentrega.md agora aponta para segundaentrega.tex. primeiraentrega.md serviu so para ver o que a segunda entrega tinha de conservar. Nao e o PDF a enviar.
+
+A leitura perguntou tres coisas: se cada secao sustenta o que promete, se cada numero e cada afirmacao de resultado batem com resultados/ (e, quando o arquivo nao decide, com o trecho do sistema que a frase descreve), e se a comparacao com uma maquina e os tres cenarios de falha estao relatados de um jeito que de para defender. O linter de texto automatico rodou em segundaentrega.tex e deu indice 0,0 em 2100 palavras. Nenhum numero de resultado esta pendurado numa citacao; a bibliografia nao foi auditada.
+
+O PDF foi compilado duas vezes num diretorio temporario, so para contar paginas, e essa saida foi apagada. O texto do artigo nao mudou.
+
+
+1. O que o enunciado pede na segunda entrega
+
+O texto tem as partes obrigatorias. Da primeira entrega continuam, atualizadas: o problema (Introducao), quem fala com quem e o conteudo de GET /health e POST /task (Arquitetura), web services e as tres regras de Lamport, os desafios e o papel de cada um dos quatro integrantes. Da segunda entrega estao o tratamento de falha com os tres testes, a comparacao com um processo so (o requisito extra escolhido; o texto nao precisa de replicas nem de 2PC) e a conclusao com melhorias.
+
+A compilacao ficou em 6 paginas. O limite e "ate 6". O arquivo ja enche o teto: correcao que so acrescenta linha empurra a sexta pagina. Onde a sugestao abaixo alonga um paragrafo, encurte outro no mesmo trecho.
+
+Nao falta secao. O problema desta entrega esta nos numeros da bateria e em duas frases da secao de falhas que o cenario gravado desmente.
+
+
+2. Numeros que nao estao em resultados/
+
+A secao de falhas, o custo 284,9163 e a frase das 48 corridas batem com os arquivos. A tabela de tempo, a figura que o artigo inclui e os paragrafos que interpretam essa tabela descrevem outra bateria. Entre si, esses trechos fecham conta: 2,746 / 2,158 da 1,27, e 1,27 / 2 da cerca de 64%. Eles nao fecham com resultados/benchmark_summary.csv nem com resultados/benchmark_raw.csv. relatorio/speedup.png tem o pico perto de 1,84 em 11 cidades, que e a tabela do artigo. resultados/speedup.png tem o pico perto de 2,0 em 12 cidades, que e o CSV. Nao rode a bateria de novo. Troque a tabela e a figura pelos arquivos que ja estao em resultados/.
+
+2.1 Tabela de tempo (secao Analise de desempenho)
+
+A tabela traz, por exemplo, 11 cidades com sequencial 0,087 s e speedup 1,84 com 4 workers. Em benchmark_summary.csv a mesma linha e sequencial 0,0853 s, 1 worker 0,1101 s, 2 workers 0,0935 s, 4 workers 0,0803 s, S2 0,913 e S4 1,0631.
+
+Correcao sugerida. Substituir o miolo da tabela pelos valores de benchmark_summary.csv, nesta ordem de colunas (N, sequencial, 1 worker, 2 workers, 4 workers, S2, S4):
+
+11 & 0,0853 & 0,1101 & 0,0935 & 0,0803 & 0,913 & 1,0631 \\
+12 & 0,5389 & 0,4241 & 0,2743 & 0,2726 & 1,9644 & 1,9769 \\
+13 & 1,0674 & 1,0628 & 0,8316 & 1,006 & 1,2836 & 1,061 \\
+14 & 3,9081 & 3,6108 & 2,6349 & 2,413 & 1,4832 & 1,6196 \\
+
+S2 e S4 ja sao a media sequencial dividida pela media distribuida, como o paragrafo anterior a tabela define. Esse metodo esta certo. Os numeros e que sao de outra corrida.
+
+A figura: trocar relatorio/speedup.png pela curva ja gravada em resultados/speedup.png, sem nova medicao. A legenda desse arquivo diz "1 workers"; a caption do artigo pode continuar "Speedup medio contra o processo sequencial".
+
+2.2 "Em 14 cidades o tempo cai de 2,75 s para 2,16 s, speedup 1,27 e eficiencia perto de 64%"
+
+No CSV, 14 cidades caem de 3,9081 s (sequencial) para 2,6349 s (2 workers). O speedup e 1,4832 e a eficiencia e 0,7416.
+
+Correcao sugerida. "Em 14 cidades o tempo cai de 3,9081 s para 2,6349 s, speedup 1,4832 e eficiencia 0,7416."
+
+2.3 "Quatro workers nao sustentam o ganho. Em 13 cidades levam 0,86 s, contra 0,74 s com dois. Em 14 cidades os tempos ficam em 2,18 s e 2,16 s, e a eficiencia cai para cerca de 32%. O speedup 1,84 com 4 workers em 11 cidades..."
+
+Em 13 cidades o sinal concorda com o CSV e os segundos nao: 4 workers levam 1,006 s e 2 workers levam 0,8316 s. Em 14 cidades o sinal vira: 4 workers levam 2,413 s e 2 workers levam 2,6349 s, entao quatro nos ficam mais rapidos, nao empatados por cima. A eficiencia de 4 workers em 14 cidades e 0,4049, nao cerca de 32%. O speedup 1,84 em 11 cidades nao esta no arquivo; o de 4 workers ali e 1,0631. O maior speedup gravado e 1,9769, em 12 cidades com 4 workers, e 2 workers na mesma instancia fazem 1,9644.
+
+Correcao sugerida. "Em 13 cidades, 4 workers levam 1,006 s e 2 workers levam 0,8316 s. Em 12 cidades os dois tempos empatam (0,2726 s e 0,2743 s). Em 14 cidades, 4 workers ficam mais rapidos (2,413 s contra 2,6349 s) e a eficiencia cai de 0,7416 para 0,4049. Em 11 cidades o speedup com 4 workers e 1,0631, em tempos de 0,0803 s a 0,1101 s. O maior speedup da bateria e 1,9769, em 12 cidades, e 2 workers fazem 1,9644."
+
+2.4 "O desvio padrao do sequencial nessa instancia foi 0,069 s. Com 4 workers o desvio subiu para 0,229 s"
+
+"Nessa instancia" vem logo depois do custo de 14 cidades. Em benchmark_summary.csv, 14 cidades, o desvio do sequencial e 0,3703 s e o de 4 workers e 0,023 s. O desvio nao sobe. A frase "porque a poda nao reparte o tempo em partes iguais" explica um aumento que o arquivo nao tem. A secao Desafios repete o 0,229 s.
+
+Correcao sugerida. "Em 14 cidades o desvio padrao do sequencial foi 0,3703 s. Com 4 workers foi 0,023 s." Tirar a causa colada nesse aumento. O desequilibrio de poda continua utilizavel mais adiante, ligado a contagem de ramos, nao a esse desvio.
+
+2.5 "Em 14 cidades o sequencial fechou 1.093 rotas e podou cerca de 15,1 milhoes de ramos. Com 4 workers foram 3.989 rotas e 24,9 milhoes de ramos."
+
+Os 3.989 e os 24,9 milhoes batem com 3989 e 24927925. O lado sequencial nao: o CSV traz 1220 rotas e 16624195 ramos. Com 1 worker os dois lados sao iguais (1220 e 16624195). O crescimento do trabalho com 4 workers e real; a base sequencial e que esta errada.
+
+Correcao sugerida. "Em 14 cidades o sequencial fechou 1.220 rotas e podou 16.624.195 ramos. Com 4 workers foram 3.989 rotas e 24.927.925 ramos."
+
+2.6 Conclusao: "mostra speedup de 1,27 com dois workers em 14 cidades. Quatro workers nao pagam o seu custo nesse tamanho"
+
+O 1,27 e o da tabela velha. No CSV o speedup com 2 workers em 14 cidades e 1,4832, e com 4 workers e 1,6196. Quatro workers diminuem o tempo nesse tamanho. O que cai e a eficiencia, para 0,4049. Em 13 cidades, sim, quatro workers ficam mais lentos que dois.
+
+Correcao sugerida. "A comparacao com um processo so, em 48 corridas, mostra speedup de 1,4832 com dois workers em 14 cidades. Com quatro workers o speedup vai a 1,6196 e a eficiencia fica em 0,4049. Em 13 cidades quatro workers ficam mais lentos que dois, porque a poda de cada lote e cega a dos outros."
+
+O que fecha nesta secao, e nao precisa de correcao: "o custo otimo bateu com o sequencial nas 48 corridas" (as 16 linhas de benchmark_summary.csv tem cost_ok verdadeiro, e 4 tamanhos x 4 modos x 3 repeticoes dao 48); o custo 284,9163 em 14 cidades esta em benchmark_raw.csv; semente 42, cidades de 11 a 14, tres repeticoes e o processador "Intel64 Family 6 Model 140" estao em benchmark_summary.json; a definicao de speedup e de eficiencia e a mesma conta do script que gravou o CSV.
+
+
+3. Comparacao com uma maquina e cenarios de falha
+
+3.1 A secao de desempenho abre dizendo que o sequencial corta em profundidade 1 e o distribuido em profundidade 2
+
+O resumo diz o contrario, e o resumo e que acompanha o sistema e o arquivo: "o mesmo algoritmo em um unico processo". run_benchmark.py manda o mesmo --depth, padrao 2, para sequential_once e para distributed_once. Em benchmark_raw.csv a coluna depth vale 2 tambem nas linhas sequenciais. solve_tsp_sequential usa essa profundidade. Com 1 worker, rotas fechadas e ramos podados sao os mesmos do sequencial em 11, 12, 13 e 14 cidades. Se o corte fosse outro, essas contagens nao coincidiriam.
+
+A frase seguinte, "o corte em profundidade 2 muda a ordem da busca", usa essa diferenca para explicar o tempo de 1 worker. A diferenca nao esta na bateria gravada. A secao Desafios ainda diz que profundidade 1 deixava um worker com uma subarvore muito maior. resultados/ nao tem corrida com profundidade 1. Isso pode ter sido uma escolha durante a construcao; nao e um numero desta bateria.
+
+Correcao sugerida, no lugar da frase da profundidade 1. "O sequencial e o mesmo branch-and-bound num processo, com a mesma profundidade 2 da versao distribuida. Cada worker da medicao e um processo separado." No paragrafo dos desafios, tirar a frase da profundidade 1, ou deixa-la explicita como decisao de projeto, sem tempo medido.
+
+3.2 "Um worker sozinho fica mais lento que o sequencial a partir de 12 cidades" e "Dois workers passam a frente"
+
+O sinal de 1 worker esta invertido. Em 11 cidades, 1 worker e mais lento (0,1101 s contra 0,0853 s), com o mesmo numero de rotas. De 12 cidades em diante a media dele nao fica acima da sequencial: 0,4241 s contra 0,5389 s, 1,0628 s contra 1,0674 s, e 3,6108 s contra 3,9081 s. Dois workers ficam atras em 11 cidades (speedup 0,913) e passam a frente de 12 em diante.
+
+Nao troca a causa falsa por outra. As contagens iguais dizem que, com 1 worker, a busca fez o mesmo trabalho. O texto nao precisa explicar por que a media de 12 cidades ficou menor.
+
+Correcao sugerida. "Com 1 worker, as rotas fechadas e os ramos podados sao os do sequencial em todos os N. Em 11 cidades esse worker e mais lento (0,1101 s contra 0,0853 s). De 12 a 14 cidades a media dele nao fica acima da sequencial. Dois workers ficam a frente a partir de 12 cidades."
+
+3.3 "O limite que nao sai de um worker explica por que quatro nos nao vencem dois" e o desvio de 0,229 s
+
+O limite privado e o que o coordenador faz: na primeira onda o best_known_cost enviado ainda e infinito, e cada worker so atualiza o limite que ele mesmo achou. As contagens sobem com o numero de workers (em 14 cidades, 1.220 rotas no sequencial, 2.200 com 2 workers, 3.989 com 4). Isso sustenta "o trabalho total cresce". Nao sustenta "quatro nos nao vencem dois" como regra do experimento. Eles perdem em tempo so em 13 cidades. Em 14 cidades ganham em tempo e perdem em eficiencia. O 0,229 s nao esta no CSV.
+
+Correcao sugerida. "O limite que nao sai de um worker aumenta o trabalho: em 14 cidades o sequencial poda 16.624.195 ramos e 4 workers podam 24.927.925. Em 13 cidades isso aparece no tempo, e 4 workers (1,006 s) ficam atras de 2 (0,8316 s). Em 14 cidades 4 workers ficam mais rapidos (2,413 s contra 2,6349 s) e a eficiencia cai para 0,4049. O desvio com 4 workers nessa instancia e 0,023 s."
+
+3.4 "Timeout, conexao recusada, conexao derrubada e resposta HTTP sem best_cost sao a mesma coisa: aquele lote nao foi concluido" e "O resultado so sai quando toda particao tem um custo"
+
+As tres primeiras condicoes devolvem o lote. best_cost nulo, nao. No coordenador, HTTP 200 com o campo presente e valor nulo e particao terminada sem candidato novo, nao falha. O cenario de queda gravado em resultados/falhas.json e o contraexemplo: a recepcao do reenvio esta como "RESULT_batch_2_retry (Custo: None)", recovery_mode e reassign, local_fallback_partitions e 0, e o custo publicado e 272,2616. O resultado saiu sem que essa particao tivesse um custo. O custo veio do lote 1, que ja tinha fechado a rota.
+
+A tabela dos tres cenarios, os modos e o 272,2616 continuam certos. A regra geral e que esta larga demais para o proprio experimento que a secao relata.
+
+Correcao sugerida. "Timeout, conexao recusada, conexao derrubada e uma resposta HTTP sem o campo best_cost devolvem o lote. Uma resposta 200 com best_cost nulo e particao concluida sem rota nova. No reenvio da queda, o historico grava Custo: None e o custo publicado continua o 272,2616 do lote 1. O resultado so sai quando toda particao devolveu uma resposta e ao menos uma delas trouxe um custo."
+
+3.5 "A trilha do coordenador nessa queda esta na Tabela" de Lamport
+
+Os seis eventos da tabela batem com falhas.json, inclusive max(4, 6)+1 = 7 e max(8, 11)+1 = 12, e o envio do lote 2 fica sem recepcao. A trilha gravada tem dois eventos antes desses: geracao do problema, 0 para 1, e inicio do disparo, 1 para 2. A frase apresenta a tabela como a trilha. Ela comeca no meio.
+
+Correcao sugerida, sem acrescentar linhas a tabela, porque o PDF ja tem 6 paginas. "A tabela comeca nos despachos. Antes deles o relogio vai de 0 a 1 na geracao do problema e de 1 a 2 no inicio do disparo."
+
+O que fecha nesta secao, e nao precisa de correcao: os tres cenarios de falhas.json (worker 2 ausente e tudo no worker 1, modo nenhum; queda no POST com um reenvio, modo reassign; nenhuma porta aberta e calculo local, modo local), todos com custo 272,2616; o relogio dos eventos que a tabela ja lista; GET /health antes do repartir, uma chance de reenvio com sufixo _retry e PARTICAO_LOCAL quando nao ha destino; crash_before_compute so com ALLOW_CRASH, regra 3 de Lamport antes de os._exit, e a bateria de tempo sem essa variavel; os mesmos tres cenarios em tests/test_fault_tolerance.py com 8 cidades; POST /crash sem a variavel responde 403. O cronometro distribuido comeca depois que os processos respondem ao /health e nao inclui a subida do processo. Isso esta de acordo com o que a secao descreve.
+
+
+4. Texto com cara de geracao automatica
+
+Nao ha trecho para marcar. O indice do linter ficou em 0,0. As frases carregam cidade, custo, relogio ou nome de campo. O enunciado desconsidera texto praticamente automatico; este rascunho nao cai nessa regra. Nenhuma reformulacao de estilo e sugerida.

@@ -1,6 +1,6 @@
 # Rascunho da primeira entrega
 
-O texto da segunda entrega, no template SBC, está em `artigo_sbc.tex`. Este arquivo guarda a versão anterior e não deve ser o PDF enviado.
+O texto da segunda entrega, no template SBC, está em `segundaentrega.tex`. Este arquivo guarda a versão anterior e não deve ser o PDF enviado.
 
 # Sistema Distribuído para Resolução do Problema do Caixeiro Viajante Utilizando Web Services e Relógios Lógicos de Lamport
 
