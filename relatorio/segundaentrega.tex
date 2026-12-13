@@ -1,22 +1,15 @@
 \documentclass[12pt]{article}
 
-\usepackage{sbc}
-\usepackage{graphicx}
-\usepackage{url}
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
 \usepackage[utf8]{inputenc}
 \usepackage[brazil]{babel}
 \usepackage{amsmath}
 \usepackage{booktabs}
 
-% O sbc.sty deste repositório não define \inst e ainda usa \bf e \tt.
-\newcommand{\inst}[1]{$^{#1}$}
-% O sbc.sty ainda usa \bf e \tt, removidos do núcleo do LaTeX recente.
-\makeatletter
+% O sbc-template.sty ainda usa \bf no título.
 \providecommand{\bf}{}
 \renewcommand{\bf}{\normalfont\bfseries}
-\providecommand{\tt}{}
-\renewcommand{\tt}{\normalfont\ttfamily}
-\makeatother
 
 \graphicspath{{./}{relatorio/}}
 
@@ -24,32 +17,29 @@
 
 \title{Resolução Distribuída do Caixeiro Viajante com Web Services, Relógios de Lamport e Tratamento de Falhas}
 
-\author{
-  {Antônio Drumond Cota de Sousa (855947)\inst{1}} \\
-  {Raquel de Parde Motta (854017)\inst{1}} \\
-  {Laura Menezes Heráclito Alves (854730)\inst{1}} \\
-  {Davi Ferreira Puddo (853355)\inst{1}}
-}
+\author{Antônio Drumond Cota de Sousa (855947)\inst{1},
+  Raquel de Parde Motta (854017)\inst{1}, \\
+  Laura Menezes Heráclito Alves (854730)\inst{1},
+  Davi Ferreira Puddo (853355)\inst{1}}
 
-\address{
-  Instituto de Ciências Exatas e Informática (ICEI) \\
-  Pontifícia Universidade Católica de Minas Gerais (PUC Minas) -- Belo Horizonte, MG -- Brasil
-  \email{\{adcsousa, davi.puddo,\\
-  laura.alves.1061963, raquel.motta\}@sga.pucminas.br}
+\address{Instituto de Ciências Exatas e Informática (ICEI) \\
+  Pontifícia Universidade Católica de Minas Gerais (PUC Minas) \\
+  Belo Horizonte, MG -- Brasil
+  \email{\{adcsousa, davi.puddo,}\\
+  {\footnotesize\texttt{laura.alves.1061963, raquel.motta\}@sga.pucminas.br}}
 }
 
 \begin{document}
 
 \maketitle
 
-\begin{resumo}
-Implementamos um sistema mestre-trabalhador que resolve o Problema do Caixeiro Viajante de forma exata. O coordenador reparte o espaço de busca em prefixos de rota e cada worker percorre a sua parte com \textit{branch-and-bound}. Na primeira etapa a comunicação foi feita com web services HTTP em JSON e a ordem dos eventos ficou a cargo de relógios lógicos de Lamport, escritos à mão. Nesta segunda etapa o coordenador passa a detectar worker parado e a concluir a partição mesmo assim, por reenvio ou por cálculo local. Comparamos o tempo dessa execução com o mesmo algoritmo em um único processo, de 11 a 14 cidades.
-\end{resumo}
-
-\renewcommand{\abstractname}{Abstract}
 \begin{abstract}
 We built a master-worker system that solves the Traveling Salesperson Problem exactly. The coordinator splits the search into route prefixes and each worker runs branch-and-bound on its share. The first stage used HTTP web services with JSON messages and hand-written Lamport clocks. This stage adds fail-stop handling: a dead worker's partition is retried on another worker or solved locally. We compared that run with the same algorithm on one process, for 11 to 14 cities.
 \end{abstract}
+
+\begin{resumo}
+Implementamos um sistema mestre-trabalhador que resolve o Problema do Caixeiro Viajante de forma exata. O coordenador reparte o espaço de busca em prefixos de rota e cada worker percorre a sua parte com \textit{branch-and-bound}. Na primeira etapa a comunicação foi feita com web services HTTP em JSON e a ordem dos eventos ficou a cargo de relógios lógicos de Lamport, escritos à mão. Nesta segunda etapa o coordenador passa a detectar worker parado e a concluir a partição mesmo assim, por reenvio ou por cálculo local. Comparamos o tempo dessa execução com o mesmo algoritmo em um único processo, de 11 a 14 cidades.
+\end{resumo}
 
 \section{Introdução e definição do problema}
 
