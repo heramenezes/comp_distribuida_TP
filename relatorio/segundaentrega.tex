@@ -96,7 +96,7 @@ Um envio que não recebe resposta ainda conta como envio: o incremento da regra 
 
 \section{Tratamento de falhas}
 
-Assumimos falha \emph{fail-stop}. O worker para. Ele não inventa um custo. Timeout, conexão recusada, conexão derrubada e resposta HTTP sem \texttt{best\_cost} são a mesma coisa para o coordenador: aquele lote não foi concluído.
+Assumimos falha \emph{fail-stop}. O worker para. Ele não inventa um custo. Timeout, conexão recusada, conexão derrubada e uma resposta HTTP sem o campo \texttt{best\_cost} devolvem o lote. Uma resposta 200 com \texttt{best\_cost} nulo é partição concluída sem rota nova.
 
 O tratamento tem três passos.
 
@@ -104,7 +104,7 @@ Antes de repartir os prefixos, o coordenador chama \texttt{GET /health}. Quem n�
 
 Na primeira onda há um \texttt{POST /task} por worker, em paralelo. Se a chamada falha, o worker sai da lista de vivos e o lote inteiro vai para uma fila. Na segunda onda cada lote dessa fila tem uma única chance de reenvio, para o próximo worker vivo. O identificador da nova mensagem é o do lote com o sufixo \texttt{\_retry}, para a trilha de Lamport separar as duas tentativas. Se o reenvio falha, ou se não há outro worker, o coordenador executa o \textit{branch-and-bound} daquele lote no próprio processo. O evento local se chama \texttt{PARTICAO\_LOCAL}.
 
-O resultado só sai quando toda partição tem um custo. Na primeira versão a exceção era impressa e o lote sumia, então o mínimo podia deixar de ser o ótimo.
+No reenvio da queda, o histórico grava \texttt{Custo: None} e o custo publicado continua o 272,2616 do lote 1. O resultado só sai quando toda partição devolveu uma resposta e ao menos uma delas trouxe um custo. Na primeira versão a exceção era impressa e o lote sumia, então o mínimo podia deixar de ser o ótimo.
 
 Medimos três cenários com 12 cidades e semente 42. O sequencial, na mesma matriz, custa 272,2616. A Tabela~\ref{tab:falhas} junta o que o coordenador fez.
 
@@ -126,7 +126,7 @@ Nenhuma porta aberta & calcula o lote localmente & local & igual \\
 
 No segundo cenário a queda é provocada de propósito. O JSON do lote 2 pede \texttt{crash\_before\_compute}. O worker só obedece com \texttt{ALLOW\_CRASH=1}. Ele aplica a regra 3 de Lamport, porque a mensagem chegou, e em seguida o processo termina com \texttt{os.\_exit}. O coordenador vê a conexão cair. A bateria de tempo não liga essa variável.
 
-A trilha do coordenador nessa queda está na Tabela~\ref{tab:lamport}. O envio do lote 2 leva o relógio de 3 a 4. Não existe recepção desse envio. A recepção que aparece é a do lote 1, que estava saudável: $\max(4, 6)+1 = 7$. O reenvio é um envio novo, de 7 para 8, e a resposta dele faz $\max(8, 11)+1 = 12$.
+A Tabela~\ref{tab:lamport} começa nos despachos. Antes deles o relógio vai de 0 a 1 na geração do problema e de 1 a 2 no início do disparo. O envio do lote 2 leva o relógio de 3 a 4. Não existe recepção desse envio. A recepção que aparece é a do lote 1, que estava saudável: $\max(4, 6)+1 = 7$. O reenvio é um envio novo, de 7 para 8, e a resposta dele faz $\max(8, 11)+1 = 12$.
 
 \begin{table}[ht]
 \centering
@@ -151,7 +151,7 @@ Os mesmos três cenários estão em \texttt{tests/test\_fault\_tolerance.py}, co
 
 \section{Análise de desempenho}
 
-O requisito extra desta entrega é a comparação com uma máquina só. O sequencial é o mesmo \textit{branch-and-bound} num processo, com prefixo de profundidade 1 (só a primeira cidade depois da origem). A versão distribuída corta em profundidade 2 e reparte os prefixos entre processos separados. Threads no mesmo interpretador não usam mais de um núcleo por causa do GIL, então cada worker é um processo do sistema operacional.
+O requisito extra desta entrega é a comparação com uma máquina só. O sequencial é o mesmo \textit{branch-and-bound} num processo, com a mesma profundidade 2 da versão distribuída. Cada worker da medição é um processo separado.
 
 A instância é determinística: semente 42, cidades de 11 a 14, três repetições. O tempo distribuído começa depois que os processos já estão no ar e termina quando o último lote volta. O tempo de subir o processo fica de fora. O speedup é a média sequencial dividida pela média distribuída. A eficiência é esse speedup dividido pelo número de workers. A máquina foi um Windows com processador Intel64 Family 6 Model 140.
 
@@ -164,21 +164,21 @@ A instância é determinística: semente 42, cidades de 11 a 14, três repetiç�
 \toprule
 $N$ & Seq. & 1 worker & 2 workers & 4 workers & $S_2$ & $S_4$ \\
 \midrule
-11 & 0,087 & 0,076 & 0,076 & 0,047 & 1,14 & 1,84 \\
-12 & 0,302 & 0,316 & 0,217 & 0,207 & 1,39 & 1,45 \\
-13 & 0,830 & 0,923 & 0,736 & 0,856 & 1,13 & 0,97 \\
-14 & 2,746 & 2,891 & 2,158 & 2,175 & 1,27 & 1,26 \\
+11 & 0,0853 & 0,1101 & 0,0935 & 0,0803 & 0,913 & 1,0631 \\
+12 & 0,5389 & 0,4241 & 0,2743 & 0,2726 & 1,9644 & 1,9769 \\
+13 & 1,0674 & 1,0628 & 0,8316 & 1,006 & 1,2836 & 1,061 \\
+14 & 3,9081 & 3,6108 & 2,6349 & 2,413 & 1,4832 & 1,6196 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-O custo ótimo bateu com o sequencial nas 48 corridas. Em 14 cidades o custo foi 284,9163. O desvio padrão do sequencial nessa instância foi 0,069~s. Com 4 workers o desvio subiu para 0,229~s, porque a poda não reparte o tempo em partes iguais.
+O custo ótimo bateu com o sequencial nas 48 corridas. Em 14 cidades o custo foi 284,9163. O desvio padrão do sequencial nessa instância foi 0,3703~s. Com 4 workers foi 0,023~s.
 
-Um worker sozinho fica mais lento que o sequencial a partir de 12 cidades: paga o HTTP e a serialização da matriz, e o corte em profundidade 2 muda a ordem da busca. Dois workers passam à frente. Em 14 cidades o tempo cai de 2,75~s para 2,16~s, speedup 1,27 e eficiência perto de 64\%.
+Com 1 worker, as rotas fechadas e os ramos podados são os do sequencial em todos os $N$. Em 11 cidades esse worker é mais lento (0,1101~s contra 0,0853~s). De 12 a 14 cidades a média dele não fica acima da sequencial. Dois workers ficam à frente a partir de 12 cidades. Em 14 cidades o tempo cai de 3,9081~s para 2,6349~s, speedup 1,4832 e eficiência 0,7416.
 
-Quatro workers não sustentam o ganho. Em 13 cidades levam 0,86~s, contra 0,74~s com dois. Em 14 cidades os tempos ficam em 2,18~s e 2,16~s, e a eficiência cai para cerca de 32\%. O speedup 1,84 com 4 workers em 11 cidades cabe num intervalo em que tudo dura menos de um décimo de segundo. O desvio é grande perto da média, e esse pico não mostra que quatro nós escalam.
+Em 13 cidades, 4 workers levam 1,006~s e 2 workers levam 0,8316~s. Em 12 cidades os dois tempos empatam (0,2726~s e 0,2743~s). Em 14 cidades, 4 workers ficam mais rápidos (2,413~s contra 2,6349~s) e a eficiência cai de 0,7416 para 0,4049. Em 11 cidades o speedup com 4 workers é 1,0631, em tempos de 0,0803~s a 0,1101~s. O maior speedup da bateria é 1,9769, em 12 cidades, e 2 workers fazem 1,9644.
 
-Cada worker poda com o melhor custo que ele mesmo achou. Um limite bom num lote não chega aos outros durante a busca. Em 14 cidades o sequencial fechou 1.093 rotas e podou cerca de 15,1 milhões de ramos. Com 4 workers foram 3.989 rotas e 24,9 milhões de ramos. O ótimo é o mesmo e o trabalho total cresce, porque ramos que um limite compartilhado cortaria continuam abertos \cite{tanenbaum2017}. A Figura~\ref{fig:speedup} mostra o speedup da Tabela~\ref{tab:tempo}.
+Cada worker poda com o melhor custo que ele mesmo achou. Um limite bom num lote não chega aos outros durante a busca. Em 14 cidades o sequencial fechou 1.220 rotas e podou 16.624.195 ramos. Com 4 workers foram 3.989 rotas e 24.927.925 ramos. O ótimo é o mesmo e o trabalho total cresce, porque ramos que um limite compartilhado cortaria continuam abertos \cite{tanenbaum2017}. A Figura~\ref{fig:speedup} mostra o speedup da Tabela~\ref{tab:tempo}.
 
 \begin{figure}[ht]
 \centering
@@ -189,7 +189,7 @@ Cada worker poda com o melhor custo que ele mesmo achou. Um limite bom num lote 
 
 \section{Desafios}
 
-O limite que não sai de um worker explica por que quatro nós não vencem dois. Cada lote poda sozinho, então o tempo da rodada é o do lote mais lento. Profundidade 1 deixava um worker com uma subárvore muito maior. Profundidade 2 alterna melhor os prefixos, e a poda ainda deixa uns lotes curtos e outros longos. O desvio de 0,229~s com 4 workers em 14 cidades vem daí.
+O limite que não sai de um worker aumenta o trabalho: em 14 cidades o sequencial poda 16.624.195 ramos e 4 workers podam 24.927.925. Em 13 cidades isso aparece no tempo, e 4 workers (1,006~s) ficam atrás de 2 (0,8316~s). Em 14 cidades 4 workers ficam mais rápidos (2,413~s contra 2,6349~s) e a eficiência cai para 0,4049. O desvio com 4 workers nessa instância é 0,023~s.
 
 No relógio, a escolha foi incrementar no envio e não fabricar uma recepção quando a conexão cai. O sufixo \texttt{\_retry} separa a tentativa morta da que deu certo. No mesmo processo, o GIL segurava os workers num núcleo só. A medição passou a usar um processo por worker, e cada \texttt{POST} carrega a matriz inteira.
 
@@ -206,7 +206,7 @@ O texto foi fechado em conjunto. Na implementação, a divisão ficou assim.
 
 \section{Conclusão e melhorias}
 
-O sistema da primeira entrega segue de pé: HTTP com JSON, sem biblioteca de comunicação extra, e relógio de Lamport nas três regras, inclusive quando a resposta não volta. O tratamento de falha cobre worker ausente antes do envio, queda durante o \texttt{POST} e a ausência de todo mundo. Nos três casos, com 12 cidades, o custo foi o do sequencial. A comparação com um processo só, em 48 corridas, mostra speedup de 1,27 com dois workers em 14 cidades. Quatro workers não pagam o seu custo nesse tamanho, porque a poda de cada lote é cega à dos outros.
+O sistema da primeira entrega segue de pé: HTTP com JSON, sem biblioteca de comunicação extra, e relógio de Lamport nas três regras, inclusive quando a resposta não volta. O tratamento de falha cobre worker ausente antes do envio, queda durante o \texttt{POST} e a ausência de todo mundo. Nos três casos, com 12 cidades, o custo foi o do sequencial. A comparação com um processo só, em 48 corridas, mostra speedup de 1,4832 com dois workers em 14 cidades. Com quatro workers o speedup vai a 1,6196 e a eficiência fica em 0,4049. Em 13 cidades quatro workers ficam mais lentos que dois, porque a poda de cada lote é cega à dos outros.
 
 O passo que mais deve reduzir esse trabalho repetido é espalhar o melhor limite assim que um worker fechar uma rota boa. Outra medição útil é repetir a Tabela~\ref{tab:tempo} com os workers em máquinas distintas da rede do laboratório. O coordenador já aceita as URLs. Os números deste texto são de processos na mesma máquina, então ainda misturam pouco atraso de rede.
 
