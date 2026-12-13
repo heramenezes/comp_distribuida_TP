@@ -2,6 +2,8 @@
 
 \usepackage{sbc-template}
 \usepackage{graphicx,url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage[utf8]{inputenc}
 \usepackage[brazil]{babel}
 \usepackage{amsmath}
@@ -12,6 +14,11 @@
 \renewcommand{\bf}{\normalfont\bfseries}
 
 \graphicspath{{./}{relatorio/}}
+
+\captionsetup{skip=3pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 3pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 3pt}
 
 \sloppy
 
@@ -34,11 +41,11 @@
 \maketitle
 
 \begin{abstract}
-We built a master-worker system that solves the Traveling Salesperson Problem exactly. The coordinator splits the search into route prefixes, and each worker runs branch-and-bound on its share. The first stage used HTTP web services with JSON messages and hand-written Lamport clocks. This stage adds fail-stop handling, so a dead worker's partition is retried on another worker or solved locally. We then compared that run with the same algorithm on one process, for 11 to 14 cities.
+A master-worker system solves the Traveling Salesperson Problem exactly: workers run branch-and-bound on route prefixes and talk over HTTP with Lamport clocks. A stopped worker's share is retried or solved locally, and we compare that run with one process for 11 to 14 cities.
 \end{abstract}
 
 \begin{resumo}
-Implementamos um sistema mestre-trabalhador que resolve o Problema do Caixeiro Viajante de forma exata. O coordenador reparte o espaço de busca em prefixos de rota, e cada worker percorre a sua parte com \textit{branch-and-bound}. Na primeira etapa a comunicação foi feita com web services HTTP em JSON, e a ordem dos eventos ficou a cargo de relógios lógicos de Lamport, escritos à mão. Nesta segunda etapa o coordenador detecta um worker parado e conclui a partição mesmo assim, por reenvio ou por cálculo local. Comparamos o tempo dessa execução com o mesmo algoritmo em um único processo, de 11 a 14 cidades.
+Um sistema mestre-trabalhador resolve o Caixeiro Viajante de forma exata: os workers percorrem prefixos de rota com \textit{branch-and-bound} e se falam por HTTP, com relógio de Lamport. Um worker parado tem o lote reenviado ou calculado no coordenador, e comparamos esse tempo com um processo só, de 11 a 14 cidades.
 \end{resumo}
 
 \section{Introdução e definição do problema}
@@ -47,24 +54,52 @@ O caixeiro viajante pede o circuito mais curto que visita $N$ cidades uma vez e 
 \begin{equation}
 C(\pi) = \left( \sum_{i=0}^{N-2} D[c_i][c_{i+1}] \right) + D[c_{N-1}][c_0].
 \end{equation}
-O número de circuitos cresce como $(N-1)!/2$, e para 14 cidades isso passa de três bilhões de ordens. Por isso a busca é em profundidade com poda (\textit{branch-and-bound}): se o pedaço de rota já custou tanto quanto a melhor rota fechada já vista, aquele ramo é abandonado, já que completá-lo não melhora o ótimo.
+O número de circuitos cresce como $(N-1)!/2$, e para 14 cidades isso passa de três bilhões de ordens. Um processo só percorreria essa árvore inteira, então a distribuição da computação é vantajosa pois põe vários processos para andarem ao mesmo tempo, cada um a partir de um começo de rota diferente. A busca em cada processo é em profundidade com poda (\textit{branch-and-bound}): se o pedaço de rota já custou tanto quanto a melhor rota fechada já vista, aquele ramo é abandonado, já que completá-lo não melhora o ótimo.
 
-Esse trabalho é repartido por prefixo. Um prefixo $[0, c_1, c_2]$ é o começo de uma rota e vira o lote de um nó, e o ótimo global é o menor custo entre os lotes. A Figura~\ref{fig:rota} mostra o circuito de 12 cidades (semente 42), de custo 272,2616, usado nos testes de falha. O quadrado marca a cidade 0.
+A Figura~\ref{fig:rota} mostra o circuito de 12 cidades (semente 42), de custo 272,2616, usado nos testes de falha.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.46\textwidth]{rota_otima.png}
+\includegraphics[width=0.40\textwidth]{rota_otima.png}
 \caption{Circuito ótimo de 12 cidades, semente 42.}
 \label{fig:rota}
 \end{figure}
 
 \section{Arquitetura}
 
-O sistema tem um coordenador e dois ou mais workers, que se falam por HTTP. O coordenador gera as cidades, monta a matriz, reparte os prefixos e junta o menor custo. Cada worker é um processo com \texttt{ThreadingHTTPServer}, numa porta própria, na mesma máquina ou em outra da rede local. O coordenador recebe a lista de URLs na linha de comando.
+O sistema tem um coordenador e dois ou mais workers, que se comunicam por HTTP. O coordenador gera as posições das cidades no plano e, com essas coordenadas, preenche a matriz de distâncias, na qual a entrada da linha $i$ e da coluna $j$ é a distância euclidiana entre a cidade $i$ e a cidade $j$, a mesma $D$ da fórmula da introdução. Essa conta é feita uma vez, antes de qualquer busca, porque o mesmo par de cidades será consultado muitas vezes, e os workers recebem a matriz pronta para só ler nela.
 
-\texttt{GET /health} devolve o identificador do worker, se ele está livre e o valor do relógio. Com essa resposta o coordenador decide quem entra na divisão.
+Se cada worker recebesse o problema inteiro, todos percorreriam a mesma árvore, e a divisão não reduziria o tempo de busca. Distribuir a lista de rotas prontas também não seria vantajoso: sen coordenador gerasse cada circuito completo e mandasse a cada worker só um pedaço dessa lista, para ele calcular o custo e devolver o menor, teríamos na casa dos bilhões de mensagens. Por isso, a solução que escolhemos é distribuir no \texttt{POST /task} o começo da rota (prefixo). Esses prefixos vão um a um, em rodízio, aos workers vivos, e o lote de um worker é o conjunto que coube a ele, enviado junto com a matriz.
 
-\texttt{POST /task} leva o lote. O JSON tem \texttt{sender\_id}, \texttt{sender\_clock}, \texttt{task\_id}, a matriz de distâncias, os prefixos e um \texttt{best\_known\_cost}, o melhor custo já visto, que o worker usa como teto da poda. A resposta 200 traz \texttt{worker\_id}, \texttt{sender\_clock}, o custo, a rota, caminhos fechados, ramos podados e o tempo local. \texttt{GET /history} devolve a trilha do relógio, e \texttt{POST /crash} só existe para os testes: ele só age se \texttt{ALLOW\_CRASH} vale 1.
+A busca do worker é completar os prefixos desse lote recebido. Completar quer dizer experimentar, em todas as ordens, as cidades que ainda restam, lendo o custo de cada trecho na matriz recebida, e abandonar o ramo quando o pedaço já custou tanto quanto a melhor rota fechada que aquele já worker viu. O que é enviado de volta ao coordenador é o menor custo fechado daquele lote. Cada worker é um processo com \texttt{ThreadingHTTPServer}, numa porta própria, na mesma máquina ou em outra da rede local, e o coordenador recebe a lista de URLs na linha de comando. A Figura~\ref{fig:arquitetura} mostra esse caminho.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, align=center, inner sep=2pt},
+  arr/.style={-{Stealth[length=1.3mm]}}
+]
+  \node[box, text width=2.8cm] (c) {Coordenador\\cidades, matriz e lotes};
+  \node[box, text width=1.7cm, right=4.6cm of c] (w) {Worker 1\\Worker 2};
+  \draw[arr] ([yshift=1.6mm]c.east) -- ([yshift=1.6mm]w.west)
+    node[midway, above, align=center] {GET /health\\POST /task: lote e matriz};
+  \draw[arr] ([yshift=-1.6mm]w.west) -- ([yshift=-1.6mm]c.east)
+    node[midway, below] {custo do lote};
+\end{tikzpicture}
+\caption{Coordenador, workers e o caminho de um lote.}
+\label{fig:arquitetura}
+\end{figure}
+
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\setlength{\parsep}{0pt}
+\setlength{\topsep}{2pt}
+    \item \texttt{GET /health}: devolve o identificador, se o worker está livre e o relógio. O coordenador usa essa resposta para decidir quem entra na divisão.
+    \item \texttt{POST /task}: envia o lote. O JSON traz \texttt{sender\_id}, \texttt{sender\_clock}, \texttt{task\_id}, a matriz, os prefixos e \texttt{best\_known\_cost}, o melhor custo já visto, usado como teto da poda. A resposta 200 devolve \texttt{worker\_id}, \texttt{sender\_clock}, o custo, a rota, caminhos fechados, ramos podados e o tempo local.
+    \item \texttt{GET /history}: devolve a trilha do relógio.
+    \item \texttt{POST /crash}: existe só para os testes e só age se \texttt{ALLOW\_CRASH} vale 1.
+\end{itemize}
 
 \section{Web services e relógios de Lamport}
 
@@ -72,7 +107,11 @@ Os dois requisitos escolhidos na primeira entrega, web services e relógios lóg
 
 A comunicação usa a biblioteca padrão do Python (\texttt{http.server} e \texttt{urllib}), no estilo de recurso e verbo do HTTP \cite{fielding2000}. \texttt{GET} consulta estado e \texttt{POST} pede cálculo, e o corpo das mensagens é JSON. Quando a conexão falha, o cliente registra o código 503. Se o JSON chega inválido, o worker responde 400.
 
-O relógio de Lamport \cite{lamport1978} é um inteiro por nó. O valor serve para ordenar os eventos, e fica protegido por um \texttt{Lock} porque o servidor atende mais de uma thread. As três regras estão em \texttt{LamportClock}.
+O relógio de Lamport \cite{lamport1978} é um contador inteiro de eventos em cada processo. Cada acontecimento no nó aumenta esse número, e comparar os contadores diz qual evento veio antes: se $a$ aconteceu antes de $b$, o relógio de $a$ fica menor que o de $b$, e quando os dois números empatam o identificador do nó desempata. No worker o contador fica protegido por um \texttt{Lock}, porque o servidor atende mais de uma thread.
+
+No nosso sistema essa ordem não está dada de antemão. O coordenador e os workers não compartilham um instante, um \texttt{POST} pode sair e o worker cair antes de responder, e um segundo envio, com o sufixo \texttt{\_retry}, parte depois para outro worker. Sem um número gravado na hora do envio, a trilha mistura a tentativa que morreu com a que terminou, e a hora de cada máquina não serve de critério, porque o atraso da rede faz esses relógios discordarem.
+
+O contador resolve isso porque viaja na mensagem. Quem envia incrementa o próprio relógio e grava esse valor em \texttt{sender\_clock} antes de escrever na rede, de modo que o envio já conta mesmo se a resposta nunca voltar. Quem recebe avança o seu contador para ficar à frente tanto do valor local quanto do número que veio na mensagem. As três regras que fazem essas atualizações estão em \texttt{LamportClock}.
 
 \begin{enumerate}
     \item Evento local: $C_i \leftarrow C_i + 1$. É o caso de terminar um cálculo ou de resolver uma partição no próprio coordenador.
@@ -80,66 +119,46 @@ O relógio de Lamport \cite{lamport1978} é um inteiro por nó. O valor serve pa
     \item Recepção: ao ler o relógio $C_{msg}$ da mensagem, o destino faz $C_j \leftarrow \max(C_j, C_{msg}) + 1$, para o relógio local acompanhar o que acabou de chegar.
 \end{enumerate}
 
-Se $a$ aconteceu antes de $b$, o relógio de $a$ fica menor que o de $b$. Quando dois eventos têm o mesmo número, o identificador do nó desempata. Cada transição fica num histórico com o valor anterior, o posterior e, na recepção, o relógio que veio na mensagem.
-
-Um envio que não recebe resposta ainda conta como envio, porque o incremento da regra 2 já ocorreu. A regra 3 só roda quando a resposta chega. A queda da seção seguinte é um caso desses.
+Cada transição fica num histórico com o valor anterior, o posterior e, na recepção, o relógio que veio na mensagem. Um envio que não recebe resposta ainda conta como envio, porque o incremento da regra 2 já ocorreu, e a regra 3 só roda quando a resposta chega.
 
 \section{Tratamento de falhas}
 
-Assumimos falha \emph{fail-stop}: o worker para e não inventa um custo. Timeout, conexão recusada, conexão derrubada e uma resposta HTTP sem o campo \texttt{best\_cost} devolvem o lote, e o coordenador trata esse lote de novo. Uma resposta 200 com \texttt{best\_cost} nulo é partição concluída sem rota nova, então ela não volta para a fila.
+Assumimos falha \emph{fail-stop}: o worker para de responder e não inventa um custo para preencher o lugar da resposta que não veio. Timeout, conexão recusada, conexão derrubada e uma resposta HTTP sem o campo \texttt{best\_cost} caem nesse caso, porque em nenhum deles o coordenador tem um resultado em que confiar. Uma resposta 200 com \texttt{best\_cost} nulo é diferente, pois o worker concluiu o lote e só não achou rota nova, então esse lote não volta para a fila.
 
-O tratamento tem três passos. Antes de repartir os prefixos, o coordenador chama \texttt{GET /health}. Quem não responde fica de fora, e os prefixos vão só para os workers vivos. Essa ausência não conta como falha de despacho, porque a tarefa nem saiu.
+Antes de repartir os prefixos, o coordenador chama \texttt{GET /health} e manda um \texttt{POST /task}, em paralelo, só a quem responde. Quem já está ausente não conta como falha de despacho, porque a tarefa nem saiu. Cada worker percorre o seu lote e devolve o menor custo, e o coordenador publica o menor entre eles. O problema é o worker que já tinha o lote e para no meio: a conexão cai, o processo deixa de responder ou a resposta volta sem \texttt{best\_cost}. Descartar esse lote, como a primeira versão fazia ao imprimir a exceção, deixaria prefixos sem busca, e o menor dos que sobraram poderia não ser o ótimo.
 
-Na primeira onda há um \texttt{POST /task} por worker, em paralelo. Se a chamada falha, o worker sai da lista de vivos e o lote inteiro vai para uma fila. Na segunda onda cada lote dessa fila tem uma única chance de reenvio, para o próximo worker vivo. O identificador da nova mensagem é o do lote com o sufixo \texttt{\_retry}, para a trilha de Lamport separar as duas tentativas. Se o reenvio também falha, ou se não há outro worker, o coordenador executa o \textit{branch-and-bound} daquele lote no próprio processo, num evento local chamado \texttt{PARTICAO\_LOCAL}.
+O lote volta para uma fila e o worker sai dos vivos. Na segunda onda ele tem uma única chance de ir ao próximo worker, numa mensagem nova com o sufixo \texttt{\_retry}, para a trilha de Lamport separar a tentativa que morreu da que segue. Se o reenvio também falha, ou se não há outro worker, o coordenador calcula o \textit{branch-and-bound} daquele lote no próprio processo, no evento local \texttt{PARTICAO\_LOCAL}. O resultado só é publicado quando toda partição devolveu uma resposta e ao menos uma delas trouxe um custo.
 
-No reenvio da queda, o histórico grava \texttt{Custo: None} e o custo publicado continua o 272,2616 do lote 1. O resultado só sai quando toda partição devolveu uma resposta e ao menos uma delas trouxe um custo. Na primeira versão a exceção era impressa e o lote sumia, então o mínimo podia deixar de ser o ótimo.
+A Tabela~\ref{tab:falhas} mede o que o coordenador faz quando um worker falta.
 
-Medimos três cenários com 12 cidades e semente 42. O sequencial, na mesma matriz, custa 272,2616, e o custo distribuído foi o mesmo nos três casos. A Tabela~\ref{tab:falhas} junta o que o coordenador fez.
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\setlength{\parsep}{0pt}
+\setlength{\topsep}{2pt}
+    \item \textbf{Ausente no início.} Alguém da lista não responde ao \texttt{GET /health}. A tarefa não chega a sair para esse processo, e os prefixos são repartidos só entre quem respondeu.
+    \item \textbf{Cai no meio do envio.} O lote já saiu, o processo recebe a mensagem, avança o relógio e encerra antes de calcular. O coordenador percebe a conexão cair, devolve o lote à fila e tenta uma vez no próximo processo vivo. A resposta desse reenvio não traz rota nova: o lote foi concluído, só não melhorou o custo.
+    \item \textbf{Ninguém disponível.} Nenhum processo responde ao \texttt{GET /health}. Não há para quem reenviar, e o coordenador percorre o lote no próprio processo.
+\end{itemize}
 
 \begin{table}[ht]
 \centering
 \caption{Falhas injetadas em 12 cidades (semente 42).}
 \label{tab:falhas}
 \footnotesize
-\begin{tabular}{@{}llcc@{}}
-\toprule
-\textbf{Cenário} & \textbf{O que o coordenador fez} & \textbf{Modo} & \textbf{Custo} \\
-\midrule
-Worker 2 ausente no início & reparte tudo no worker 1 & nenhum & igual \\
-Worker 2 cai no \texttt{POST} & um reenvio ao worker 1 & reenvio & igual \\
-Nenhuma porta aberta & calcula o lote localmente & local & igual \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-No segundo cenário a queda é provocada de propósito. O JSON do lote 2 pede \texttt{crash\_before\_compute}, e o worker só obedece com \texttt{ALLOW\_CRASH=1}. Ele aplica a regra 3 de Lamport, porque a mensagem chegou, e em seguida o processo termina com \texttt{os.\_exit}. O coordenador vê a conexão cair. A bateria de tempo não liga essa variável.
-
-A Tabela~\ref{tab:lamport} começa nos despachos. Antes deles o relógio vai de 0 a 1 na geração do problema e de 1 a 2 no início do disparo. O envio do lote 2 leva o relógio de 3 a 4, e não há recepção desse envio, porque o worker caiu antes de responder. A recepção que aparece é a do lote 1, que estava saudável: $\max(4, 6)+1 = 7$. O reenvio é um envio novo, de 7 para 8, e a resposta dele faz $\max(8, 11)+1 = 12$.
-
-\begin{table}[ht]
-\centering
-\caption{Relógio do coordenador quando o worker 2 cai no meio da tarefa.}
-\label{tab:lamport}
-\footnotesize
 \begin{tabular}{@{}llc@{}}
 \toprule
-\textbf{Evento} & \textbf{Descrição} & \textbf{Relógio} \\
+\textbf{Cenário} & \textbf{O que o coordenador fez} & \textbf{Modo} \\
 \midrule
-Envio & lote 1 para o worker 1 & $2 \to 3$ \\
-Envio & lote 2 para o worker 2 & $3 \to 4$ \\
-Recepção & resposta do lote 1 & $4 \to 7$ \\
-Envio & reenvio do lote 2 ao worker 1 & $7 \to 8$ \\
-Recepção & resposta do reenvio & $8 \to 12$ \\
-Local & agregação do mínimo & $12 \to 13$ \\
+Worker 2 ausente no início & reparte tudo no worker 1 & nenhum \\
+Worker 2 cai no \texttt{POST} & um reenvio ao worker 1 & reenvio \\
+Nenhuma porta aberta & calcula o lote localmente & local \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-Os mesmos três cenários estão em \texttt{tests/test\_fault\_tolerance.py}, com 8 cidades, além de testes das funções que escolhem o próximo worker e que classificam uma resposta como falha. \texttt{POST /crash} sem a variável de ambiente responde 403 e o processo continua. Com a variável, o processo termina.
 
 \section{Análise de desempenho}
 
-O requisito extra desta entrega é a comparação com uma máquina só. O sequencial é o mesmo \textit{branch-and-bound} num processo, com a mesma profundidade 2 da versão distribuída, a dos prefixos $[0, c_1, c_2]$. Cada worker da medição é um processo separado.
+O requisito extra desta entrega é a comparação com uma máquina só. O sequencial é o mesmo \textit{branch-and-bound} num processo, com a mesma profundidade 2 da versão distribuída, a dos prefixos $[0, c_1, c_2]$, e cada worker da medição é um processo separado.
 
 A instância é determinística: semente 42, cidades de 11 a 14, três repetições. O tempo distribuído começa depois que os processos já estão no ar e termina quando o último lote volta, de modo que o tempo de subir o processo fica de fora. O speedup é a média sequencial dividida pela média distribuída. Se esse valor é 2, a versão distribuída levou metade do tempo. A eficiência é esse speedup dividido pelo número de workers. A máquina foi um Windows com processador Intel64 Family 6 Model 140.
 
@@ -160,45 +179,47 @@ $N$ & Seq. & 1 worker & 2 workers & 4 workers & $S_2$ & $S_4$ \\
 \end{tabular}
 \end{table}
 
-O custo ótimo bateu com o sequencial nas 48 corridas, então a distribuição achou o mesmo custo. Em 14 cidades o custo foi 284,9163. O desvio padrão do sequencial nessa instância foi 0,3703~s, e com 4 workers foi 0,023~s.
 
-Com 1 worker, as rotas fechadas e os ramos podados são os do sequencial em todos os $N$, o que mostra que a busca fez o mesmo trabalho. Em 11 cidades esse worker é mais lento (0,1101~s contra 0,0853~s). De 12 a 14 cidades a média dele não fica acima da sequencial. Dois workers ficam à frente a partir de 12 cidades. Em 14 cidades o tempo cai de 3,9081~s para 2,6349~s, com speedup 1,4832 e eficiência 0,7416. Cada um desses dois workers rendeu cerca de três quartos de um processo sequencial.
+A execução sequencial cronometra o \textit{branch-and-bound} em um único processo. Com um worker, a busca é a mesma, porque as rotas fechadas e os ramos podados coincidem em todos os tamanhos, mas o cronômetro também inclui uma vez o envio da matriz e a volta da resposta. Em 11 cidades a busca ainda é curta, o envio pesa, e o worker demora mais que o sequencial. A partir de 12 cidades, a busca passa a pesar mais e esse custo fixo deixa de segurar o tempo, o que resta de diferença são variações naturais das repetições.
 
-Em 13 cidades, 4 workers levam 1,006~s e 2 workers levam 0,8316~s, então quatro ficaram mais lentos que dois nesse tamanho. Em 12 cidades os dois tempos empatam (0,2726~s e 0,2743~s). Em 14 cidades, 4 workers ficam mais rápidos (2,413~s contra 2,6349~s), mas a eficiência cai de 0,7416 para 0,4049. Em 11 cidades o speedup com 4 workers é 1,0631, em tempos de 0,0803~s a 0,1101~s. O maior speedup da bateria é 1,9769, em 12 cidades, e 2 workers fazem 1,9644.
+Com dois workers, distribuir compensa a partir de 12 cidades, e em 14 cidades cada um rendeu cerca de três quartos de um processo sequencial. Ao aumentar o número de workers indefinidamente, no entanto, o ganho deixa de crescer nessa proporção. Com quatro workers, o ganho é pequeno em 11 cidades, o tempo empata com o de dois em 12 cidades, onde está o maior speedup da bateria, fica pior que o de dois em 13 e fica melhor em 14, mas a eficiência cai para menos da metade de um processo por worker, porque o tempo não encolhe junto com o número de processos.
 
-Cada worker poda com o melhor custo que ele mesmo achou. Um limite bom num lote não chega aos outros durante a busca, e por isso ramos que um limite compartilhado cortaria continuam abertos \cite{tanenbaum2017}. Em 14 cidades o sequencial fechou 1.220 rotas e podou 16.624.195 ramos. Com 4 workers foram 3.989 rotas e 24.927.925 ramos. O ótimo é o mesmo, e o trabalho total cresce. A Figura~\ref{fig:speedup} mostra o speedup da Tabela~\ref{tab:tempo}. A linha tracejada marca speedup 1, o patamar em que as duas versões levam o mesmo tempo.
+O gargalo é a poda. Cada worker só corta ramos com a melhor rota que ele mesmo fechou, e um custo bom achado num lote não chega aos outros durante a busca, então ramos que um limite compartilhado cortaria continuam abertos \cite{tanenbaum2017}. Em 14 cidades o sequencial fechou 1.220 rotas e podou 16.624.195 ramos, e com quatro workers foram 3.989 rotas e 24.927.925 ramos. O ótimo é o mesmo, e o trabalho total cresce.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.70\textwidth]{speedup.png}
+\includegraphics[width=0.44\textwidth]{speedup.png}
 \caption{Speedup médio contra o processo sequencial.}
 \label{fig:speedup}
 \end{figure}
 
 \section{Desafios}
 
-O limite que não sai de um worker é o que aumenta esse trabalho. Em 14 cidades o sequencial poda 16.624.195 ramos e 4 workers podam 24.927.925. Em 13 cidades o custo extra aparece no tempo, e 4 workers ficam atrás de 2. Em 14 cidades 4 workers ficam mais rápidos, mas a eficiência cai para 0,4049.
+O principal desafio foi a poda. O limite que corta um ramo é o melhor custo que aquele worker já fechou, e esse número não sai do processo enquanto a busca corre. Um worker pode ter achado uma rota boa enquanto outro ainda explora ramos que essa rota eliminaria, e o grupo percorre caminhos que uma busca só teria abandonado. É o que aparece no tempo: em 13 cidades quatro workers ficam atrás de dois, e em 14 ficam mais rápidos, com a eficiência menor. As contagens de rotas e de ramos da seção anterior medem esse trabalho repetido.
 
-No relógio, a escolha foi incrementar no envio e não fabricar uma recepção quando a conexão cai, porque uma recepção inventada registraria uma resposta que não chegou. O sufixo \texttt{\_retry} separa a tentativa morta da que deu certo. No mesmo processo, o GIL segurava os workers num núcleo só, já que o interpretador não executa o cálculo de várias threads ao mesmo tempo. A medição passou a usar um processo por worker, e cada \texttt{POST} carrega a matriz inteira.
+Ademais, o relógio precisava registrar um envio cuja resposta nunca chegou. Uma recepção inventada faria a trilha dizer que o worker respondeu. O incremento fica no envio, e o sufixo \texttt{\_retry} separa, no histórico, a tentativa que morreu da que terminou.
+
+A medição trouxe um terceiro limite. No mesmo processo, o GIL do Python segura o cálculo num núcleo só, porque o interpretador não executa o \textit{branch-and-bound} de várias threads ao mesmo tempo. Workers em threads, portanto, não andam em paralelo, e a bateria passou a usar um processo por worker. Cada \texttt{POST} ainda leva a matriz inteira, porque o worker precisa de todas as distâncias para custar a rota, e esse envio entra no tempo medido.
 
 \section{Papel de cada integrante}
 
-Fechamos o texto em conjunto. Na implementação, a divisão ficou assim.
-
 \begin{itemize}
-    \item \textbf{Antônio Drumond Cota de Sousa (855947):} ficou com a arquitetura mestre-trabalhador, o coordenador e a divisão dos prefixos. Nesta etapa, fez o reenvio do lote e o cálculo local quando não sobra worker.
-    \item \textbf{Raquel de Parde Motta (854017):} implementou o web service do worker, as rotas HTTP, a queda injetada (\texttt{POST /crash} e \texttt{crash\_before\_compute}) e os testes de falha.
-    \item \textbf{Laura Menezes Heráclito Alves (854730):} escreveu o relógio de Lamport, a trava do contador e a leitura da trilha quando um envio fica sem resposta.
+    \item \textbf{Raquel de Parde Motta (854017):} ficou com a arquitetura mestre-trabalhador, o coordenador e a divisão dos prefixos. Nesta etapa, fez o reenvio do lote e o cálculo local quando não sobra worker.
+    \item \textbf{Laura Menezes Heráclito Alves (854730):} implementou o web service do worker, as rotas HTTP, a queda injetada (\texttt{POST /crash} e \texttt{crash\_before\_compute}) e os testes de falha.
+    \item \textbf{Antônio Drumond Cota de Sousa (855947):} escreveu o relógio de Lamport, a trava do contador e a leitura da trilha quando um envio fica sem resposta.
     \item \textbf{Davi Ferreira Puddo (853355):} montou a matriz de distâncias e o \textit{branch-and-bound}, checou que o custo distribuído continua igual ao sequencial e escreveu os scripts da bateria de tempo.
 \end{itemize}
 
+Todos os integrantes participaram da elaboração do relatório e da apresentação.
+
 \section{Conclusão e melhorias}
 
-O sistema da primeira entrega segue de pé: a comunicação continua em HTTP com JSON, sem biblioteca extra, e o relógio de Lamport segue as três regras, inclusive quando a resposta não volta. O tratamento de falha cobre worker ausente antes do envio, queda durante o \texttt{POST} e a ausência de todo mundo. Nos três casos, com 12 cidades, o custo foi o do sequencial. A comparação com um processo só, em 48 corridas, mostra speedup de 1,4832 com dois workers em 14 cidades. Com quatro workers o speedup vai a 1,6196 e a eficiência fica em 0,4049, porque o tempo não cai na proporção dos quatro processos. Em 13 cidades quatro workers ficam mais lentos que dois, porque a poda de cada lote é cega à dos outros.
+O sistema da primeira entrega segue de pé: a comunicação continua em HTTP com JSON, sem biblioteca extra, e o relógio de Lamport segue as três regras mesmo quando a resposta não volta. O tratamento de falha cobre worker ausente antes do envio, queda durante o \texttt{POST} e a ausência de todo mundo, e nesses caminhos o custo distribuído continuou o do sequencial. A divisão da busca compensa, mas só até o ponto em que cada lote ainda poda sem ver as rotas que os outros já fecharam: acrescentar workers deixa de encolher o tempo na mesma proporção.
 
-O passo que mais deve reduzir esse trabalho repetido é espalhar o melhor limite assim que um worker fechar uma rota boa, para os outros lotes podarem com esse teto ainda durante a busca. Outra medição útil é repetir a Tabela~\ref{tab:tempo} com os workers em máquinas distintas da rede do laboratório. O coordenador já aceita as URLs. Os números deste texto são de processos na mesma máquina, então ainda misturam pouco atraso de rede.
+A melhoria que mais deve reduzir esse trabalho repetido é espalhar o melhor limite assim que um worker fechar uma rota boa, para os outros lotes podarem com esse teto ainda durante a busca. Outra medição útil é repetir a Tabela~\ref{tab:tempo} com os workers em máquinas distintas da rede do laboratório, e o coordenador já aceita as URLs. Os números deste texto são de processos na mesma máquina, então ainda misturam pouco atraso de rede.
 
 \begin{thebibliography}{4}
+\setlength{\itemsep}{1pt}
 
 \bibitem{lamport1978}
 Lamport, L. (1978).
