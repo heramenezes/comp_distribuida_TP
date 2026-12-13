@@ -1,8 +1,10 @@
 # comp_distribuida_TP
 
-Trabalho pratico de computacao distribuida. TSP mestre-trabalhador com HTTP/JSON, relogio de Lamport, tratamento de falha por reatribuicao e comparacao de desempenho com a execucao em um no.
+Trabalho pratico de computacao distribuida. TSP mestre-trabalhador com HTTP/JSON, relogio de Lamport, tratamento de falha por reatribuicao ou execucao local no coordenador, e comparacao de desempenho com a execucao em um no.
 
 ## Executar
+
+Os comandos abaixo partem da raiz do repositorio.
 
 ```bash
 python tests/test_system.py
@@ -12,6 +14,8 @@ python run_multiprocess.py
 python run_benchmark.py
 python run_fault_experiment.py
 ```
+
+`run_local.py` sobe os workers em threads no mesmo processo. `run_multiprocess.py`, `run_benchmark.py` e `run_fault_experiment.py` sobem um processo por worker.
 
 Corrida curta da bateria:
 

@@ -1,0 +1,152 @@
+REVISAO DO CODIGO
+Trabalho pratico de Computacao Distribuida
+Escopo: somente o codigo. O artigo em relatorio/ nao foi lido nem avaliado.
+
+O que o trabalho se propoe a cumprir foi lido no codigo (src/, scripts de execucao e testes). O README nao entrou como evidencia. O arquivo entrega2-implementationplan.txt descreve a intencao da segunda entrega; abaixo vale o que o codigo faz.
+
+
+1. Abordagem implementada
+
+O sistema resolve o caixeiro viajante euclidiano. O coordenador gera cidades com semente fixa, monta a matriz de distancias e corta o espaco de busca em prefixos que comecam na cidade 0. Com a profundidade padrao 2, cada prefixo e uma sequencia [0, a, b]. Esses prefixos sao repartidos em round-robin entre os workers vivos. Cada worker roda branch-and-bound na sua fatia. O coordenador fica com o menor custo.
+
+A comunicacao e HTTP/JSON na biblioteca padrao, sem framework. O worker escuta GET /health, GET /history, POST /task, POST /crash e POST /shutdown. O coordenador consulta /health e envia POST /task. Ha tambem um modo em que o proprio coordenador sobe em HTTP e expoe POST /solve.
+
+O relogio de Lamport esta em src/clock.py, com as tres regras: evento interno incrementa 1; envio incrementa 1 e o valor vai no campo sender_clock; recepcao faz max(local, recebido) + 1. No POST /task o coordenador incrementa antes do envio e so atualiza de novo quando a resposta chega. O worker atualiza ao receber a tarefa, de novo ao terminar o calculo e de novo antes de responder.
+
+A falha tratada e a de um worker que deixa de responder (fail-stop). Ausencia no /health tira o no da particao antes do despacho. Timeout, conexao recusada, HTTP diferente de 200 ou corpo sem best_cost devolvem a particao. Ha uma reatribuicao para outro worker ainda vivo. Se essa tambem falha, ou se nao ha destino, o coordenador resolve a particao no proprio processo. Se ninguem respondeu ao /health, o coordenador resolve o conjunto inteiro. O resultado so e publicado se toda particao tiver um desfecho. Queda do coordenador, falha bizantina, replicas e commit distribuido nao sao tratados.
+
+A analise de desempenho esta em run_benchmark.py. Ela sobe um processo por worker e compara o tempo de solve_tsp_sequential com 1, 2 e 4 workers, para 11, 12, 13 e 14 cidades, tres repeticoes, semente 42. run_fault_experiment.py grava tres cenarios de falha em resultados/falhas.json.
+
+
+2. Requisitos do enunciado e se o codigo basta
+
+Sistema distribuido com pelo menos dois nos, executavel na rede local.
+Cumpre, e isso basta para o item. O padrao do coordenador usa dois workers. O worker escuta em 0.0.0.0 se for iniciado pelo CLI, e o coordenador recebe as URLs por argumento. Nao ha endereco fixo no protocolo. Esta revisao rodou os nos em 127.0.0.1; nao houve execucao em duas maquinas fisicas.
+
+Operacoes paralelizadas.
+Cumpre no caminho em que cada worker e um processo: run_multiprocess.py, run_benchmark.py e o par worker/coordenador em maquinas diferentes. run_local.py nao paraleliza a CPU, porque sobe os dois workers em threads do mesmo interpretador e o branch-and-bound e Python puro. A eficiencia medida na bateria ja gravada e baixa: o melhor speedup medio e 1,84 (11 cidades, 4 workers). Em 13 e 14 cidades, 4 workers ficam mais lentos que 2. O sistema paraleliza; o ganho nao escala com o numero de nos. O motivo esta no item 3.1.
+
+Falhas de comunicacao.
+Cumpre para worker ausente, queda durante o POST /task, timeout e ausencia de todos os workers. Nos probes desta revisao o custo final coincidiu com o sequencial nesses casos. O buraco esta na classificacao de resposta (item 3.2): uma particao que nao acha tour e tratada como falha de comunicacao. Replica do coordenador nao e exigida pelo enunciado e nao foi implementada.
+
+Primeira entrega, dois itens entre RPC, relogio fisico, relogio logico, eleicao, exclusao mutua e web services.
+O codigo escolhe web services HTTP/JSON e relogio logico de Lamport. Os dois existem no caminho da tarefa e bastam para fechar a cota de dois itens. Relogio fisico, eleicao, exclusao mutua e gRPC nao foram implementados e nao precisam, porque a cota ja esta preenchida. O uso do Lamport no /health e inconsistente (item 3.3). is_busy e gravado no worker e nao entra em nenhum protocolo de exclusao.
+
+Segunda entrega, tratamento de falhas.
+Cumpre no modelo fail-stop dos workers, com a ressalva do item 3.2.
+
+Segunda entrega, pelo menos um entre replicas, transacao distribuida (2PC) e analise de desempenho contra uma maquina.
+O codigo escolhe a analise de desempenho. Replica e 2PC nao existem. A bateria existe, grava CSV e JSON, e todas as 48 linhas de resultados/benchmark_raw.csv tem cost_ok verdadeiro e failure_detected zero. A comparacao nao segura o mesmo algoritmo nos dois lados (item 3.1). Do jeito que esta, este item fica so parcialmente cumprido. Se a analise nao for aceita como comparacao valida, a entrega 2 perde o requisito opcional, porque nao ha replica nem 2PC no lugar.
+
+Otimo do TSP.
+Os prefixos de profundidade 2 cobrem os mesmos circuitos da busca sequencial de profundidade 1: todo circuito que comeca em 0 tem um unico par (a, b) nas duas primeiras cidades, e cada prefixo vai para uma unica particao. Forca bruta em N=8 (semente 123) e N=9 (semente 42) deu o mesmo custo do sequencial e das duas particoes: 197,4097 e 261,5406. A rota distribuida, recalculada na matriz, bateu com o custo publicado nos probes de N=8, N=12 e N=4. O criterio de poda usa custo parcial maior ou igual ao melhor ja achado, com distancias nao negativas, entao nao descarta o otimo. O custo global sobrevive aos cenarios de falha testados. O que falha no item 3.2 sao os contadores e o significado de best_cost, nao o minimo publicado nesses cenarios.
+
+
+3. Falhas, inconsistencias e correcoes
+
+3.1 A analise de desempenho nao compara o mesmo algoritmo
+
+Onde: solve_tsp_sequential em src/tsp.py fixa prefix_depth=1. A bateria distribuida usa prefix_depth=2 (padrao de run_benchmark.py). Cada worker comeca com limite infinito, entao nao herda a poda que o processo unico vai acumulando. O CSV grava depth=2 tambem nas linhas sequential, embora o sequencial tenha rodado com profundidade 1.
+
+Efeito: o speedup mistura tres coisas: paralelismo, custo de HTTP e quantidade diferente de busca. Em resultados/benchmark_raw.csv, a media de caminhos avaliados para 14 cidades e 1093 no sequencial, 1220 com 1 worker, 2200 com 2 e 3989 com 4. Com 4 workers o sistema avalia cerca de 3,6 vezes mais folhas e, mesmo assim, o tempo medio (2,175 s) quase empata com 2 workers (2,158 s). Em 11 cidades, 1 worker tem speedup medio 1,14 contra o sequencial. Um unico worker com HTTP nao fica mais rapido que um processo local se os dois fizerem o mesmo trabalho; aqui a busca de profundidade 2 num processo so avaliou 422 caminhos, e a de profundidade 1 avaliou 620, no mesmo N=11 e semente 42, com o mesmo custo 272,1557. O arquivo de resumo marca cost_ok verdadeiro em todas as linhas. A bateria confere o custo. Nao isola o ganho da distribuicao.
+
+Por que importa: o enunciado pede a comparacao com a execucao do algoritmo escolhido em uma maquina. Este e o unico item opcional da segunda entrega que o codigo tenta cumprir.
+
+Correcao sugerida:
+- Fazer solve_tsp_sequential receber prefix_depth e usar, na baseline, a mesma profundidade da corrida distribuida.
+- Gravar no CSV a profundidade que aquela linha realmente usou.
+- Publicar no resumo, junto do speedup, a media de evaluated_paths e de pruned_branches.
+- Manter o tempo distribuido como relogio de parede, incluindo HTTP. O tempo de uma maquina deve ser o branch-and-bound num processo so, com um unico limite global e a mesma profundidade.
+- Se a meta passar a ser aproximar a poda do sequencial, propagar o melhor custo ja conhecido para os outros workers. Sem isso, mais workers aumentam o trabalho total, e o speedup deixa de medir so paralelismo.
+
+3.2 Particao sem tour e classificada como falha, e o limite recebido volta como se fosse solucao
+
+Onde: solve_tsp_branch_and_bound devolve round(best_cost) sempre que best_cost < infinito, mesmo sem ter fechado nenhum circuito nesta chamada. best_route fica None. classify_dispatch_failure, em src/coordinator.py, trata best_cost ausente ou null como falha de despacho. Na onda 1 o limite enviado e infinito, entao uma particao vazia responde null e entra na recuperacao. Na onda 2 o limite ja e o melhor custo global. A mesma particao vazia, reenviada, devolve esse custo alheio e a reatribuicao e contada como sucesso.
+
+Confirmacao: com limite 123,4567 e lista de prefixos vazia, a funcao devolveu best_cost 123,4567 e best_route None. Com um prefixo podado por limite 0,01, devolveu best_cost 0,01 e best_route None. No sistema inteiro, N=4, profundidade 2, 8 workers: ha 6 prefixos, duas particoes vazias. O custo final foi 193,4452, igual ao sequencial, e a rota recalculada na matriz fechou. Os contadores nao fecharam com o que aconteceu: failure_detected=2, reassignments=2, local_fallback_partitions=0, recovery_mode=reassign. Os dois workers marcados em failed_workers foram os que receberam a particao vazia.
+
+Efeito: o minimo global nao mudou neste probe, porque o custo ecoado nao e menor que o custo ja absorvido e a rota so troca quando o custo e estritamente menor. Os contadores mentem. Um worker que concluiu a particao vazia aparece como caido. Uma reatribuicao que nao calculou nada aparece como recuperacao bem-sucedida. Se no futuro o empate de custo passar a substituir a rota, um best_route null apaga o circuito certo.
+
+Correcao sugerida:
+- Na busca, so preencher best_cost quando esta chamada tiver achado um circuito. Se nenhum tour fechar, devolver best_cost null e best_route null, qualquer que seja o best_known_cost recebido.
+- Em classify_dispatch_failure, HTTP 200 com best_cost null significa particao concluida sem candidato, nao falha. Falha continua sendo status diferente de 200, erro de conexao, timeout e corpo que nao e o JSON esperado.
+- absorb ja ignora custo null. O minimo continua saindo das particoes que acharam rota.
+- Acrescentar um teste com mais workers do que prefixos (o caso N=4, profundidade 2, 8 workers) exigindo failure_detected=0, recovery_mode=none e custo igual ao sequencial.
+
+3.3 GET /health mexe no relogio do worker sem participar da sincronizacao
+
+Onde: do_GET em src/worker.py chama clock.tick em /health, /status e /. check_workers no coordenador faz o GET e nao chama send_event nem receive_event.
+
+Confirmacao: antes de qualquer POST /task, os dois workers ja estavam com lamport_clock 1. O historico do coordenador nessa corrida nao tem evento de health. Nas respostas de tarefa que chegaram, a regra max(local, remoto)+1 bateu (nenhuma recepcao fora da regra). Na queda dos dois workers durante a tarefa houve dois SEND e nenhum RECEIVE, que e o comportamento certo para envio que nao volta.
+
+Efeito: as tres regras valem no POST /task, e isso sustenta o requisito de relogio logico. O /health infla o relogio do worker com mensagens que o coordenador nao carimba. A linha do tempo misturada, como a de run_local.py, compara valores que nao nasceram do mesmo conjunto de eventos.
+
+Correcao sugerida: tirar o tick dos GET de consulta. O relogio fica nos eventos da tarefa, do calculo e da resposta. Se o health tiver de entrar na historia, o coordenador incrementa com send_event, manda sender_clock, e o worker usa receive_event.
+
+3.4 recovery_mode esconde a reatribuicao que falhou
+
+Onde: em solve_distributed, reassignments so aumenta depois que o POST da onda 2 retorna custo utilizavel. Se esse POST lanca excecao, o codigo cai no fallback local e recovery_mode_of(0, local_fallback) devolve "local".
+
+Efeito: uma particao cuja unica retentativa falhou fica com o mesmo rotulo de uma particao que nem teve destino. failure_detected fica maior que 1, entao a informacao nao some de todo, mas o campo recovery_mode nao distingue os dois casos. Esta revisao nao derrubou o worker de destino no meio da onda 2; a conclusao sai do codigo e de recovery_mode_of(0, 1) == "local". Os casos executados foram outros: queda dos dois no POST (mode local, duas particoes locais, custo certo) e timeout de 0,05 s com um worker em N=12 (mode local, custo 272,2616, igual ao sequencial).
+
+Correcao sugerida: contar a tentativa antes do POST da onda 2. Se houve tentativa e depois fallback local, o modo deve registrar os dois fatos, por exemplo "mixed", mesmo com reassignments=0. Um teste pode apontar a retentativa para uma porta fechada.
+
+3.5 Toda solucao distribuida regrava relatorio/rota_otima.png
+
+Onde: solve_distributed chama save_tsp_plot sempre que existe rota, com caminho fixo relatorio/rota_otima.png. A bateria e os testes passam por essa funcao.
+
+Efeito: uma corrida de teste ou um probe troca a figura que o artigo usa. Nesta revisao, tests/test_fault_tolerance.py e os probes regravaram o arquivo. Ele foi restaurado com git checkout -- relatorio/rota_otima.png antes de fechar a revisao. O diretorio de trabalho ficou sem essa alteracao.
+
+Correcao sugerida: so gravar o grafico quando o CLI pedir, e escrever em resultados/, nao em relatorio/. A bateria e os testes chamam solve_distributed com o grafico desligado.
+
+3.6 run_local.py nao executa o calculo em paralelo de CPU
+
+Onde: start_worker_in_thread em run_local.py sobe ThreadingHTTPServer numa thread do processo do coordenador. run_multiprocess.py sobe um processo por worker. O comentario desse segundo script ja diz que o objetivo e sair do GIL.
+
+Efeito: o comando mais curto da demonstracao nao usa outro nucleo. Nao falta um caminho paralelo: run_multiprocess.py, a bateria e os workers em maquinas separadas fazem isso. Falta o atalho local representar esse caminho.
+
+Correcao sugerida: fazer run_local.py subir processos, no mesmo esquema de run_multiprocess.py, ou mante-lo como demo de uma so processo e deixar isso explicito nas instrucoes. O README foi ajustado neste segundo sentido (secao 5).
+
+
+4. O que foi conferido e nao virou defeito de requisito
+
+Timeout conta como queda e aposenta o worker naquela execucao. Com um worker, N=12, semente 42 e task_timeout de 0,05 s, o POST estourou, a particao rodou no coordenador e o custo bateu com o sequencial (272,2616). Nao ha cancelamento do calculo que continua no worker. Isso esta de acordo com o modelo de timeout como falha, e o resultado permanece correto.
+
+Queda dos dois workers no meio da tarefa tambem cai no fallback local e preserva o custo (N=8, semente 123, 197,4097). O teste automatizado cobre um worker caindo e o outro assumindo a fatia; nao cobre os dois caindo nem o timeout. Os dois caminhos foram executados nesta revisao.
+
+is_busy e preenchido e aparece no /health, e o coordenador nao le esse campo. No desenho atual a onda 2 so comeca quando todos os POST da onda 1 ja terminaram ou estouraram, e o worker que falhou sai da lista de vivos. Nao houve sobreposicao de tarefas no fluxo normal. compare_events existe em src/clock.py e nao e chamado. run_local.py ordena os eventos com a mesma chave (clock_after, node_id). Nenhum dos dois impede as tres regras no POST /task.
+
+Uma unica reatribuicao, e depois o calculo local, termina o trabalho. Nos probes o custo nao ficou parcial. O codigo levanta excecao se o numero de resultados for diferente do numero de particoes.
+
+Os comandos do README batem com os argumentos reais: --cities, --workers e --repeats em run_benchmark.py; --id, --host e --port no worker; --workers e --cities no coordenador. run_fault_experiment.py nao tem argumentos. A bateria remove ALLOW_CRASH do ambiente do worker; o experimento de falha so define essa variavel nos workers do cenario de queda.
+
+
+5. README
+
+Havia tres divergencias em relacao ao codigo, nenhuma delas num comando que nao existe.
+
+- A frase inicial dizia que a falha e tratada por reatribuicao. O coordenador tambem resolve a particao localmente quando nao ha worker vivo ou quando a reatribuicao falha.
+- Os comandos estavam escritos como se todos os modos de subida fossem iguais. run_local.py usa threads no mesmo processo.
+- Faltava dizer que os comandos relativos partem da raiz do repositorio.
+
+O restante foi mantido: a corrida curta da bateria, os comandos de worker e coordenador na rede local, o papel de ALLOW_CRASH e a pasta resultados/.
+
+
+6. O que foi executado nesta revisao
+
+Leitura de src/tsp.py, src/clock.py, src/coordinator.py, src/worker.py, src/utils.py, run_local.py, run_multiprocess.py, run_benchmark.py, run_fault_experiment.py, tests/test_system.py e tests/test_fault_tolerance.py. Leitura dos artefatos ja gravados em resultados/benchmark_summary.csv, resultados/benchmark_raw.csv e resultados/falhas.json. A grade de N=14 nao foi reexecutada.
+
+python tests/test_system.py: 8 testes, OK.
+python tests/test_fault_tolerance.py: 8 testes, OK.
+
+Probes, alem da suite:
+- forca bruta contra o sequencial e contra duas particoes, N=8 e N=9;
+- particao vazia e particao podada com limite finito, em processo;
+- dois workers vivos, N=8, conferindo regra de recepcao do Lamport e a rota na matriz;
+- dois workers com crash_before_compute, N=8;
+- um worker com timeout de 0,05 s, N=12;
+- oito workers para seis prefixos, N=4.
+
+Nao foi executada a retentativa cuja porta de destino cai depois da onda 1. O item 3.4 fica apoiado no codigo. Nao houve teste em duas maquinas da rede.
+
+Nenhum arquivo em src/ nem nos scripts de execucao foi alterado. As correcoes da secao 3 continuam apenas sugeridas. O unico arquivo de instrucoes editado foi README.md, nos pontos da secao 5. relatorio/rota_otima.png foi regravado pelos testes e pelos probes e em seguida restaurado para a versao que estava no git.
