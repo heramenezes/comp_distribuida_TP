@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caixeiro viajante distribuído</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,520;0,9..144,620;1,9..144,520&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --paper: #f6ebd9;
+      --ink: #211f1e;
+      --muted: #514733;
+      --faint: #514733;
+      --line: #cbbba4;
+      --accent: #8a3018;
+      --route: #211f1e;
+      --white: #fffaf3;
+      --stage-w: 1920px;
+      --stage-h: 1080px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #211f1e;
+      overflow: hidden;
+      color: var(--ink);
+    }
+
+    button, input { font: inherit; color: inherit; }
+
+    #stage {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: var(--stage-w);
+      height: var(--stage-h);
+      background: var(--paper);
+      transform-origin: 50% 50%;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 72px 88px 108px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .slide.is-on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .slide:not(.cover) {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 40px;
+      padding: 96px 96px 108px;
+    }
+
+    .top {
+      display: block;
+      flex: none;
+      margin-bottom: 0;
+    }
+
+    .heading {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .slide-title {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 54px;
+      letter-spacing: -0.03em;
+      line-height: 0.98;
+      text-wrap: balance;
+    }
+
+    .guide {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin: 26px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .guide li {
+      position: relative;
+      padding-left: 26px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 30px;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .guide li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.42em;
+      width: 10px;
+      height: 10px;
+      background: var(--accent);
+    }
+
+    .lede {
+      margin: 14px 0 0;
+      max-width: 46em;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+
+    .slide > .top .lede {
+      max-width: none;
+    }
+
+    .note {
+      margin: 18px 0 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 24px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .idx {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      color: var(--accent);
+    }
+
+    .sec {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    .serif { font-family: Fraunces, Palatino, Georgia, serif; }
+    .sans { font-family: Outfit, "Segoe UI", sans-serif; }
+
+    .progress {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 3px;
+      background: var(--accent);
+      width: 12.5%;
+    }
+
+    .zone {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 7%;
+      border: 0;
+      background: transparent;
+      z-index: 4;
+      cursor: pointer;
+    }
+
+    .zone-prev { left: 0; }
+    .zone-next { right: 0; }
+
+    .pager {
+      position: absolute;
+      z-index: 6;
+      left: 50%;
+      bottom: 36px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 0;
+      border: 0;
+      padding: 0;
+      background: #cbbba4;
+      cursor: pointer;
+    }
+
+    .dot.is-on { background: var(--accent); }
+
+    .counter {
+      margin-left: 8px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: var(--faint);
+    }
+
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+
+    /* Capa */
+    .cover {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      grid-template-rows: auto 1fr auto;
+      column-gap: 40px;
+      padding-bottom: 108px;
+    }
+
+    .brand {
+      grid-column: 1;
+      align-self: start;
+    }
+
+    .brand p, .prof p {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    .brand .uni {
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: 0.18em;
+    }
+
+    .brand .course {
+      margin-top: 8px;
+      font-size: 20px;
+      color: var(--muted);
+    }
+
+    .prof {
+      grid-column: 2;
+      justify-self: end;
+      text-align: right;
+    }
+
+    .prof p {
+      font-size: 22px;
+      letter-spacing: 0.04em;
+      text-transform: none;
+      color: var(--muted);
+    }
+
+    .hero {
+      grid-column: 1;
+      align-self: center;
+      padding-bottom: 8px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 108px;
+      line-height: 0.9;
+      letter-spacing: -0.035em;
+      text-wrap: balance;
+    }
+
+    .hero h1 em {
+      font-style: italic;
+      font-weight: 520;
+      color: var(--accent);
+    }
+
+    .hero .rule {
+      width: 84px;
+      height: 4px;
+      background: var(--accent);
+      margin: 36px 0 28px;
+    }
+
+    .hero .line {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .hero .line.sub {
+      margin-top: 8px;
+      font-size: 26px;
+      font-weight: 400;
+    }
+
+    .cover-guide {
+      gap: 14px;
+      margin-top: 36px;
+    }
+
+    .cover-guide li { font-size: 30px; }
+
+    .map-wrap {
+      grid-column: 2;
+      grid-row: 2;
+      align-self: center;
+      justify-self: end;
+      position: relative;
+      width: 680px;
+      height: 680px;
+    }
+
+    .map-wrap svg { width: 100%; height: 100%; display: block; }
+
+    .people {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+      border-top: 1px solid var(--line);
+      padding-top: 28px;
+      margin-top: 12px;
+    }
+
+    .people h2 {
+      margin: 0 0 4px;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 26px;
+    }
+
+    .people p {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    /* Problema */
+    .problem {
+      display: grid;
+      grid-template-columns: 0.86fr 1.14fr;
+      gap: 48px;
+      flex: 1;
+      min-height: 0;
+      align-items: stretch;
+    }
+
+    .problem-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 48px;
+      min-height: 0;
+    }
+
+    .problem-copy .top { margin-bottom: 0; }
+
+    .problem .lede { max-width: none; }
+
+    .problem-stat { margin-top: 0; padding-top: 0; }
+
+    .big-num {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 620;
+      font-size: 88px;
+      line-height: 0.86;
+      letter-spacing: -0.04em;
+    }
+
+    .big-num span {
+      display: block;
+      margin-top: 18px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--muted);
+    }
+
+    .formula {
+      margin: 36px 0 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 42px;
+      color: var(--ink);
+    }
+
+    .hooks {
+      margin-top: 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .hooks p {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      font-weight: 500;
+    }
+
+    .figure {
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 18px 18px 12px;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .figure img {
+      display: block;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      object-fit: contain;
+    }
+
+    .figure figcaption {
+      margin-top: 8px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Arquitetura */
+    .arch {
+      flex: none;
+      margin-top: 0;
+      display: grid;
+      grid-template-columns: 460px 1fr 460px;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .node {
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 42px 40px 36px;
+    }
+
+    .node .role {
+      margin: 0 0 8px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .node h2 {
+      margin: 0 0 28px;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 54px;
+      letter-spacing: -0.03em;
+    }
+
+    .node ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .node li {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .workers { display: flex; flex-direction: column; gap: 22px; }
+
+    .worker-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 32px 36px;
+    }
+
+    .worker-pill strong {
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 48px;
+      font-weight: 520;
+      white-space: nowrap;
+    }
+
+    .worker-pill span {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .wires { display: flex; flex-direction: column; gap: 36px; padding: 0 12px; }
+
+    .wire { display: block; }
+
+    .arrow {
+      height: 2px;
+      width: 100%;
+      margin-bottom: 12px;
+      background: var(--route);
+      position: relative;
+    }
+
+    .arrow.right::after,
+    .arrow.left::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      width: 0;
+      height: 0;
+      border-top: 7px solid transparent;
+      border-bottom: 7px solid transparent;
+      transform: translateY(-50%);
+    }
+
+    .arrow.right::after {
+      right: -1px;
+      border-left: 12px solid var(--route);
+    }
+
+    .arrow.left::after {
+      left: -1px;
+      border-right: 12px solid var(--route);
+    }
+
+    .arrow.back { background: var(--accent); }
+    .arrow.back.left::after { border-right-color: var(--accent); }
+
+    .wire .lbl {
+      grid-column: 2;
+      font-family: Outfit, "Segoe UI", sans-serif;
+    }
+
+    .wire .verb {
+      display: block;
+      font-size: 28px;
+      font-weight: 600;
+    }
+
+    .wire .detail {
+      display: block;
+      margin-top: 2px;
+      font-size: 22px;
+      color: var(--muted);
+    }
+
+    .wire.return {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+
+    .wire.return .arrow { margin: 14px 0 0; }
+
+    .wire.return .verb { color: var(--accent); }
+
+    /* Funcionamento */
+    .flow {
+      flex: none;
+      display: grid;
+      grid-template-columns: 1.05fr 0.85fr 1.1fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .beat h2 {
+      margin: 0 0 8px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .count {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 78px;
+      line-height: 0.9;
+      letter-spacing: -0.04em;
+    }
+
+    .count span {
+      display: block;
+      margin-top: 6px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--muted);
+    }
+
+    .prefix-list {
+      margin-top: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .prefix {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 12px 16px 12px 18px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .prefix i {
+      font-style: normal;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+    }
+
+    .assign {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    .bucket {
+      border-top: 4px solid var(--route);
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      padding: 22px 24px 18px;
+    }
+
+    .bucket.b2 { border-top-color: var(--accent); }
+
+    .bucket h3 {
+      margin: 0 0 12px;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 32px;
+    }
+
+    .bucket p {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 24px;
+      color: var(--muted);
+    }
+
+    .tree-wrap {
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 12px 8px 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tree-wrap { min-height: 0; }
+    .tree-wrap svg { width: 100%; height: auto; max-height: 400px; flex: none; }
+
+    .tree-caption {
+      margin: 0;
+      padding: 8px 16px 16px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .result-bar {
+      flex: none;
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 18px;
+      margin-top: 16px;
+    }
+
+    .result-bar strong {
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 42px;
+      font-weight: 620;
+      letter-spacing: -0.03em;
+    }
+
+    .result-bar span {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      color: var(--muted);
+    }
+
+    /* Lamport */
+    .rules {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      margin-top: 12px;
+    }
+
+    .rule-card {
+      min-height: 0;
+      padding: 28px 8px 0 0;
+      border-top: 4px solid var(--accent);
+    }
+
+    .rule-card .n {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+    }
+
+    .rule-card h2 {
+      margin: 14px 0 18px;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 48px;
+    }
+
+    .eq {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 40px;
+      color: var(--ink);
+    }
+
+    .rule-card p {
+      margin: 18px 0 0;
+      max-width: 460px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 24px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .stack {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+    }
+
+    .trace {
+      margin-top: 0;
+      display: grid;
+      grid-template-columns: 1fr 80px 1fr;
+      align-items: center;
+    }
+
+    .event {
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 26px 28px;
+    }
+
+    .event b {
+      display: block;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      font-weight: 600;
+    }
+
+    .event em {
+      display: block;
+      margin-top: 6px;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-style: italic;
+      font-size: 32px;
+    }
+
+    .gap {
+      text-align: center;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 42px;
+      color: var(--accent);
+    }
+
+    .stack-note {
+      margin: 22px 0 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Falhas */
+    .faults {
+      flex: none;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .fault {
+      padding: 8px 36px 0;
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .fault:first-child { padding-left: 0; border-left: 0; }
+
+    .fault h2 {
+      margin: 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 520;
+      font-size: 40px;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+    }
+
+    .fault svg { width: 100%; height: 200px; margin: 12px 0 0; }
+
+    .fault .out {
+      margin-top: 10px;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      font-weight: 600;
+    }
+
+    .fault .out small {
+      display: block;
+      margin-top: 4px;
+      font-size: 20px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Resultados */
+    .results {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 42px;
+      align-items: stretch;
+    }
+
+    .chart {
+      background: var(--white);
+      border: 1px solid var(--line);
+      padding: 12px;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chart img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .calls {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+      min-height: 0;
+      padding: 8px 0 8px 8px;
+    }
+
+    .calls .top { margin-bottom: 8px; }
+
+    .calls .slide-title { font-size: 52px; }
+
+    .calls .lede { font-size: 24px; max-width: none; line-height: 1.35; }
+
+    .call .k {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .call .v {
+      margin: 4px 0 0;
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-weight: 620;
+      font-size: 68px;
+      letter-spacing: -0.04em;
+      line-height: 0.9;
+    }
+
+    .call .s {
+      margin: 6px 0 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      color: var(--muted);
+    }
+
+    .prune {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+    }
+
+    .prune p { margin: 0; }
+
+    .prune .n {
+      font-family: Fraunces, Palatino, Georgia, serif;
+      font-size: 36px;
+      letter-spacing: -0.03em;
+    }
+
+    .prune .l {
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 22px;
+      color: var(--muted);
+    }
+
+    .why {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 24px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    /* Fecho */
+    .close {
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+      padding-top: 0;
+    }
+
+    .points {
+      flex: none;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px 72px;
+      align-content: start;
+      margin-top: 0;
+    }
+
+    .point {
+      display: grid;
+      grid-template-columns: 108px 1fr;
+      gap: 22px;
+      align-items: center;
+    }
+
+    .point svg {
+      width: 108px;
+      height: 108px;
+    }
+
+    .point p {
+      margin: 0;
+      font-family: Outfit, "Segoe UI", sans-serif;
+      font-size: 26px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="progress" id="progress"></div>
+
+    <section class="slide cover" data-title="Capa" aria-label="Capa">
+      <div class="brand">
+        <p class="uni">PUC Minas</p>
+        <p class="course">Computação Distribuída · 2026.2</p>
+      </div>
+      <div class="prof">
+        <p>Prof. Luigi D. C. Soares</p>
+      </div>
+      <div class="hero">
+        <h1>Caixeiro<br>viajante<br><em>distribuído</em></h1>
+        <div class="rule"></div>
+        <p class="line">Resolução exata do caixeiro viajante</p>
+        <p class="line sub">Web services, relógio de Lamport e tratamento de falhas</p>
+      </div>
+      <div class="map-wrap" aria-hidden="true">
+        <svg viewBox="-8 -8 116 116">
+          <rect x="-8" y="-8" width="116" height="116" fill="#f6ebd9"/>
+          <g fill="none" stroke="#cbbba4" stroke-width="0.35">
+            <path d="M0 0 H100 M0 25 H100 M0 50 H100 M0 75 H100 M0 100 H100"/>
+            <path d="M0 0 V100 M25 0 V100 M50 0 V100 M75 0 V100 M100 0 V100"/>
+          </g>
+          <g fill="#211f1e">
+            <circle cx="27.5" cy="77.68" r="1.7"/>
+            <circle cx="73.65" cy="32.33" r="1.7"/>
+            <circle cx="89.22" cy="91.31" r="1.7"/>
+            <circle cx="42.19" cy="97.02" r="1.7"/>
+            <circle cx="21.86" cy="49.46" r="1.7"/>
+            <circle cx="2.65" cy="80.12" r="1.7"/>
+            <circle cx="64.99" cy="45.51" r="1.7"/>
+            <circle cx="22.04" cy="41.07" r="1.7"/>
+            <circle cx="80.94" cy="99.35" r="1.7"/>
+            <circle cx="80.58" cy="30.19" r="1.7"/>
+            <circle cx="34.03" cy="84.45" r="1.7"/>
+          </g>
+          <rect x="61.3" y="94.9" width="5.3" height="5.3" fill="#8a3018"/>
+        </svg>
+      </div>
+      <div class="people">
+        <div>
+          <h2>Antônio Drumond</h2>
+          <p>855947</p>
+        </div>
+        <div>
+          <h2>Raquel de Parde Motta</h2>
+          <p>854017</p>
+        </div>
+        <div>
+          <h2>Laura Menezes</h2>
+          <p>854730</p>
+        </div>
+        <div>
+          <h2>Davi Ferreira Puddo</h2>
+          <p>853355</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Problema" aria-label="Problema">
+      <div class="problem">
+        <div class="problem-copy">
+          <header class="top">
+            <div class="heading">
+              <span class="idx">02</span>
+              <h1 class="slide-title">O problema</h1>
+            </div>
+            <p class="lede">O caixeiro viajante pede o circuito mais curto: cada cidade uma vez, e a volta ao ponto de partida. As cidades são pontos no plano e a distância é euclidiana. Com a cidade 0 fixa, o número de circuitos é (N − 1)! / 2.</p>
+          </header>
+          <div class="problem-stat">
+            <p class="big-num">3 bilhões<span>circuitos em 14 cidades</span></p>
+            <p class="formula">(N − 1)! / 2</p>
+            <p class="note">Um processo só percorreria essa árvore inteira. O coordenador manda o começo da rota, porque gerar cada circuito pronto daria bilhões de mensagens.</p>
+          </div>
+        </div>
+        <figure class="figure">
+          <img src="../relatorio/rota_otima.png" alt="Circuito ótimo de 12 cidades, semente 42. A cidade 0 está marcada em vermelho.">
+          <figcaption>12 cidades · semente 42 · custo 272,26</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Arquitetura" aria-label="Arquitetura">
+      <header class="top">
+        <div class="heading">
+          <span class="idx">03</span>
+          <h1 class="slide-title">Arquitetura</h1>
+        </div>
+        <p class="lede">Há um coordenador e dois ou mais workers. O coordenador gera as cidades, monta a matriz de distâncias uma vez e envia um lote de prefixos a cada worker que respondeu ao GET /health. Cada worker é um processo com servidor HTTP, na mesma máquina ou em outra da rede local.</p>
+      </header>
+      <div class="arch">
+        <article class="node">
+          <p class="role">um processo</p>
+          <h2>Coordenador</h2>
+          <ul>
+            <li>cidades</li>
+            <li>matriz</li>
+            <li>lotes</li>
+          </ul>
+        </article>
+        <div class="wires">
+          <div class="wire">
+            <div class="arrow right"></div>
+            <div class="lbl">
+              <span class="verb">GET /health</span>
+              <span class="detail">quem está livre, e o relógio</span>
+            </div>
+          </div>
+          <div class="wire">
+            <div class="arrow right"></div>
+            <div class="lbl">
+              <span class="verb">POST /task</span>
+              <span class="detail">lote · matriz · teto da poda</span>
+            </div>
+          </div>
+          <div class="wire return">
+            <div class="arrow left back"></div>
+            <div class="lbl">
+              <span class="verb">custo e rota</span>
+              <span class="detail">o menor daquele lote</span>
+            </div>
+          </div>
+        </div>
+        <div class="workers">
+          <div class="worker-pill">
+            <strong>Worker 1</strong>
+            <span>porta própria</span>
+          </div>
+          <div class="worker-pill">
+            <strong>Worker 2</strong>
+            <span>outra máquina</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide slide-run" data-title="Funcionamento" aria-label="Funcionamento">
+      <header class="top">
+        <div class="heading">
+          <span class="idx">04</span>
+          <h1 class="slide-title">Como a busca é dividida</h1>
+        </div>
+        <p class="lede">O prefixo tem profundidade 2: a cidade 0 e as duas seguintes. Em 12 cidades são 110 prefixos, repartidos em rodízio entre os workers vivos. O worker completa as cidades que faltam e corta o ramo quando o pedaço já custou tanto quanto a melhor rota que ele mesmo fechou. Esse teto não sai do processo enquanto a busca corre.</p>
+      </header>
+      <div class="flow">
+        <div class="beat">
+          <h2>Reparte</h2>
+          <p class="count">110<span>prefixos em rodízio · profundidade 2</span></p>
+          <div class="prefix-list">
+            <div class="prefix">[0, 1, 2] <i>W1</i></div>
+            <div class="prefix">[0, 1, 3] <i>W2</i></div>
+            <div class="prefix">[0, 1, 4] <i>W1</i></div>
+            <div class="prefix">[0, 1, 5] <i>W2</i></div>
+          </div>
+        </div>
+        <div class="assign">
+          <article class="bucket">
+            <h3>Worker 1</h3>
+            <p>55 prefixos<br>completa o que falta</p>
+          </article>
+          <article class="bucket b2">
+            <h3>Worker 2</h3>
+            <p>55 prefixos<br>lê a matriz recebida</p>
+          </article>
+        </div>
+        <div class="tree-wrap">
+          <svg viewBox="0 0 520 460" aria-label="Um ramo segue e outro é cortado quando o pedaço já custou o bastante">
+            <line x1="260" y1="78" x2="150" y2="168" stroke="#211f1e" stroke-width="2"/>
+            <line x1="260" y1="78" x2="390" y2="168" stroke="#211f1e" stroke-width="2"/>
+            <line x1="150" y1="188" x2="70" y2="278" stroke="#211f1e" stroke-width="2"/>
+            <line x1="150" y1="188" x2="230" y2="278" stroke="#8a3018" stroke-width="2" stroke-dasharray="5 5"/>
+            <line x1="70" y1="308" x2="70" y2="360" stroke="#211f1e" stroke-width="2" stroke-dasharray="2 6"/>
+            <g font-family="Outfit, Segoe UI, sans-serif" font-size="22" text-anchor="middle">
+              <circle cx="260" cy="58" r="26" fill="#211f1e"/>
+              <text x="260" y="66" fill="#f6ebd9" font-weight="600">0</text>
+              <circle cx="150" cy="188" r="26" fill="#211f1e"/>
+              <text x="150" y="196" fill="#f6ebd9" font-weight="600">1</text>
+              <circle cx="390" cy="188" r="26" fill="#fff" stroke="#211f1e" stroke-width="2"/>
+              <text x="390" y="196" fill="#211f1e" font-weight="600">3</text>
+              <circle cx="70" cy="292" r="26" fill="#211f1e"/>
+              <text x="70" y="300" fill="#f6ebd9" font-weight="600">2</text>
+              <circle cx="230" cy="292" r="26" fill="#fff" stroke="#8a3018" stroke-width="2.5"/>
+              <text x="230" y="300" fill="#8a3018" font-weight="600">4</text>
+            </g>
+            <text x="70" y="400" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="24" fill="#211f1e">segue</text>
+            <text x="250" y="360" font-family="Outfit, Segoe UI, sans-serif" font-size="24" fill="#8a3018">corta</text>
+            <text x="390" y="250" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#514733">outro prefixo</text>
+          </svg>
+          <p class="tree-caption">corta se o pedaço já custou o bastante</p>
+        </div>
+      </div>
+      <div class="result-bar">
+        <span>menor custo publicado</span>
+        <strong>272,26</strong>
+        <span>= sequencial</span>
+      </div>
+    </section>
+
+    <section class="slide" data-title="HTTP e Lamport" aria-label="HTTP e Lamport">
+      <header class="top">
+        <div class="heading">
+          <span class="idx">05</span>
+          <h1 class="slide-title">Web services e relógio de Lamport</h1>
+        </div>
+        <p class="lede">A comunicação usa a biblioteca padrão do Python, com corpo em JSON. O relógio é um contador inteiro em cada processo. No envio, o nó soma um e grava esse valor em sender_clock antes de escrever na rede, mesmo se a resposta não voltar. O sufixo _retry separa, no histórico, a tentativa que morreu da que terminou.</p>
+      </header>
+      <div class="stack">
+      <div class="rules">
+        <article class="rule-card">
+          <span class="n">01 · local</span>
+          <h2>Evento</h2>
+          <p class="eq">C ← C + 1</p>
+          <p>Terminar um cálculo, ou resolver o lote no coordenador.</p>
+        </article>
+        <article class="rule-card">
+          <span class="n">02 · envio</span>
+          <h2>Antes da rede</h2>
+          <p class="eq">sender_clock</p>
+          <p>O incremento fica, mesmo se a resposta não voltar.</p>
+        </article>
+        <article class="rule-card">
+          <span class="n">03 · recepção</span>
+          <h2>Ao chegar</h2>
+          <p class="eq">max + 1</p>
+          <p>O destino passa à frente do relógio local e do que veio na mensagem.</p>
+        </article>
+      </div>
+      <div class="trace">
+        <div class="event">
+          <b>batch_2</b>
+          <em>relógio 4 · sem resposta</em>
+        </div>
+        <div class="gap">→</div>
+        <div class="event">
+          <b>batch_2_retry</b>
+          <em>relógio 8</em>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Falhas" aria-label="Falhas">
+      <header class="top">
+        <div class="heading">
+          <span class="idx">06</span>
+          <h1 class="slide-title">Tratamento de falhas</h1>
+        </div>
+        <p class="lede">A falha assumida é fail-stop: o worker para de responder e não inventa um custo para ocupar o lugar da resposta. Timeout, conexão caída e uma resposta sem best_cost entram nesse caso. Uma resposta 200 com best_cost nulo é diferente: o lote terminou e só não achou rota nova.</p>
+      </header>
+      <div class="faults">
+        <article class="fault">
+          <h2>Ausente no início</h2>
+          <svg viewBox="12 24 336 216" aria-hidden="true">
+            <rect x="20" y="100" width="120" height="64" fill="#fffaf3" stroke="#211f1e" stroke-width="2"/>
+            <text x="80" y="140" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="24" fill="#211f1e">coord.</text>
+            <line x1="140" y1="120" x2="230" y2="60" stroke="#211f1e" stroke-width="2"/>
+            <polygon points="230,60 214,58 220,74" fill="#211f1e"/>
+            <rect x="230" y="32" width="110" height="52" fill="#fffaf3" stroke="#211f1e" stroke-width="2"/>
+            <text x="285" y="64" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#211f1e">worker 1</text>
+            <rect x="230" y="180" width="110" height="52" fill="none" stroke="#514733" stroke-width="2" stroke-dasharray="5 4"/>
+            <text x="285" y="212" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#514733">worker 2</text>
+          </svg>
+          <p class="out">reparte o lote<small>a tarefa não sai</small></p>
+        </article>
+        <article class="fault">
+          <h2>Cai no POST</h2>
+          <svg viewBox="18 48 304 160" aria-hidden="true">
+            <line x1="30" y1="90" x2="150" y2="90" stroke="#211f1e" stroke-width="2"/>
+            <text x="168" y="98" text-anchor="middle" font-family="Fraunces, Palatino, serif" font-size="28" fill="#8a3018">×</text>
+            <line x1="190" y1="90" x2="310" y2="90" stroke="#cbbba4" stroke-width="2" stroke-dasharray="4 4"/>
+            <text x="180" y="70" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#514733">batch_2</text>
+            <line x1="30" y1="190" x2="300" y2="190" stroke="#8a3018" stroke-width="2"/>
+            <polygon points="300,190 284,182 284,198" fill="#8a3018"/>
+            <text x="160" y="172" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#8a3018">_retry · uma vez</text>
+          </svg>
+          <p class="out">um reenvio<small>uma vez, no outro worker</small></p>
+        </article>
+        <article class="fault">
+          <h2>Ninguém no ar</h2>
+          <svg viewBox="78 58 212 154" aria-hidden="true">
+            <rect x="90" y="70" width="180" height="130" fill="#fffaf3" stroke="#211f1e" stroke-width="2"/>
+            <text x="180" y="125" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#211f1e">coordenador</text>
+            <text x="180" y="162" text-anchor="middle" font-family="Outfit, Segoe UI, sans-serif" font-size="22" fill="#8a3018">busca aqui</text>
+            <path d="M250 78 h28 v28" fill="none" stroke="#8a3018" stroke-width="2"/>
+          </svg>
+          <p class="out">PARTICAO_LOCAL<small>no próprio processo</small></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Resultados" aria-label="Resultados">
+      <div class="results">
+        <figure class="chart">
+          <img src="../resultados/speedup.png" alt="Speedup médio contra o sequencial, de 11 a 14 cidades, com 1, 2 e 4 workers. O pico fica perto de 2 em 12 cidades.">
+        </figure>
+        <div class="calls">
+          <header class="top">
+            <div class="heading">
+              <span class="idx">07</span>
+              <h1 class="slide-title">Desempenho</h1>
+            </div>
+            <p class="lede">Comparamos com o mesmo branch-and-bound em um processo só, de 11 a 14 cidades, três repetições, semente 42. Cada worker é um processo separado. Speedup é o tempo sequencial dividido pelo distribuído.</p>
+          </header>
+          <div class="call">
+            <p class="k">12 cidades · 2 workers</p>
+            <p class="v">1,96</p>
+            <p class="s">maior speedup da bateria</p>
+          </div>
+          <div class="call">
+            <p class="k">14 cidades · 4 workers</p>
+            <p class="v">1,62</p>
+            <p class="s">eficiência 0,40</p>
+          </div>
+          <div class="prune">
+            <p>
+              <span class="n">1.220</span><br>
+              <span class="l">rotas · sequencial</span>
+            </p>
+            <p>
+              <span class="n">3.989</span><br>
+              <span class="l">rotas · 4 workers</span>
+            </p>
+          </div>
+          <p class="why">Em 14 cidades o sequencial fechou 1.220 rotas. Com 4 workers foram 3.989, porque um custo bom achado num lote não chega aos outros durante a busca.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Fecho" aria-label="Fecho">
+      <div class="close">
+        <header class="top">
+          <div class="heading">
+            <span class="idx">08</span>
+            <h1 class="slide-title">Conclusão e melhorias futuras</h1>
+          </div>
+        </header>
+        <div class="points">
+          <article class="point">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <rect x="6" y="22" width="42" height="30" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <path d="M6 26 L27 40 L48 26" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="58" cy="52" r="14" fill="none" stroke="#8a3018" stroke-width="2.5"/>
+              <path d="M58 52 V43 M58 52 H66" fill="none" stroke="#8a3018" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <p>O HTTP com JSON e o relógio de Lamport continuam valendo, inclusive quando a resposta não volta.</p>
+          </article>
+          <article class="point">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <rect x="8" y="16" width="22" height="48" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <rect x="50" y="16" width="22" height="48" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <path d="M34 34 H46 M34 46 H46" fill="none" stroke="#8a3018" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <p>Nos três casos de falha, o custo distribuído ficou igual ao do sequencial.</p>
+          </article>
+          <article class="point">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <circle cx="16" cy="22" r="8" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="40" cy="22" r="8" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="64" cy="22" r="8" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="40" cy="46" r="5" fill="#211f1e"/>
+              <line x1="40" y1="51" x2="24" y2="68" stroke="#211f1e" stroke-width="2.5"/>
+              <line x1="40" y1="51" x2="58" y2="66" stroke="#8a3018" stroke-width="2.5" stroke-dasharray="4 3"/>
+            </svg>
+            <p>A divisão reduz o tempo, mas acrescentar workers deixa de compensar na mesma proporção, porque cada lote poda sem ver as rotas dos outros.</p>
+          </article>
+          <article class="point">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <circle cx="40" cy="40" r="8" fill="#8a3018"/>
+              <circle cx="14" cy="18" r="7" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="66" cy="18" r="7" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="14" cy="62" r="7" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <circle cx="66" cy="62" r="7" fill="none" stroke="#211f1e" stroke-width="2.5"/>
+              <line x1="34" y1="35" x2="20" y2="23" stroke="#211f1e" stroke-width="2.5"/>
+              <line x1="46" y1="35" x2="60" y2="23" stroke="#211f1e" stroke-width="2.5"/>
+              <line x1="34" y1="45" x2="20" y2="57" stroke="#211f1e" stroke-width="2.5"/>
+              <line x1="46" y1="45" x2="60" y2="57" stroke="#211f1e" stroke-width="2.5"/>
+            </svg>
+            <p>A melhoria que mais deve reduzir esse trabalho é espalhar o melhor limite assim que um worker fechar uma rota boa.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+  <nav class="pager" aria-label="Slides"></nav>
+  <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+
+  <button class="zone zone-prev" type="button" aria-label="Slide anterior"></button>
+  <button class="zone zone-next" type="button" aria-label="Próximo slide"></button>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const pager = document.querySelector(".pager");
+    const progress = document.getElementById("progress");
+    const live = document.getElementById("live");
+    let index = 0;
+
+    slides.forEach((slide, n) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "dot";
+      dot.setAttribute("aria-label", "Slide " + (n + 1) + ", " + slide.dataset.title);
+      dot.addEventListener("click", () => show(n));
+      pager.appendChild(dot);
+    });
+
+    const counter = document.createElement("span");
+    counter.className = "counter";
+    pager.appendChild(counter);
+
+    function show(n) {
+      index = Math.max(0, Math.min(slides.length - 1, n));
+      slides.forEach((slide, i) => {
+        const on = i === index;
+        slide.classList.toggle("is-on", on);
+        slide.setAttribute("aria-hidden", on ? "false" : "true");
+      });
+      pager.querySelectorAll(".dot").forEach((dot, i) => {
+        dot.classList.toggle("is-on", i === index);
+      });
+      counter.textContent = String(index + 1).padStart(2, "0") + "  /  08";
+      progress.style.width = ((index + 1) / slides.length * 100) + "%";
+      live.textContent = "Slide " + (index + 1) + " de 8. " + slides[index].dataset.title;
+      if (location.hash !== "#" + (index + 1)) {
+        history.replaceState(null, "", "#" + (index + 1));
+      }
+    }
+
+    function fit() {
+      const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+      document.getElementById("stage").style.transform =
+        "translate(-50%, -50%) scale(" + scale + ")";
+    }
+
+    document.querySelector(".zone-next").addEventListener("click", () => show(index + 1));
+    document.querySelector(".zone-prev").addEventListener("click", () => show(index - 1));
+
+    document.addEventListener("keydown", (event) => {
+      const key = event.key;
+      if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(key)) {
+        event.preventDefault();
+        show(index + 1);
+      } else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(key)) {
+        event.preventDefault();
+        show(index - 1);
+      } else if (key === "Home") {
+        event.preventDefault();
+        show(0);
+      } else if (key === "End") {
+        event.preventDefault();
+        show(slides.length - 1);
+      } else if (key >= "1" && key <= "8") {
+        show(Number(key) - 1);
+      } else if (key === "f" || key === "F") {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      }
+    });
+
+    window.addEventListener("resize", fit);
+    window.addEventListener("hashchange", () => {
+      const n = Number(location.hash.slice(1));
+      if (n >= 1 && n <= slides.length) show(n - 1);
+    });
+
+    fit();
+    const start = Number(location.hash.slice(1));
+    show(start >= 1 && start <= slides.length ? start - 1 : 0);
+  </script>
+</body>
+</html>

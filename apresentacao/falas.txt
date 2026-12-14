@@ -1,0 +1,95 @@
+Roteiro falado. Os slides não repetem este texto.
+Para passar: seta para a direita, espaço, ou clique na borda direita. Seta para a esquerda volta. F deixa em tela cheia.
+Ritmo calmo. Os tempos são uma sugestão para caber em dez minutos.
+
+SLIDE 1 — Capa
+0:00–0:30
+
+Professor. A gente resolve o caixeiro viajante de forma exata. Um coordenador reparte o começo das rotas entre workers. Eles conversam por HTTP, a ordem dos eventos fica num relógio de Lamport, e um worker que para não leva o lote embora. O grupo é o Antônio Drumond, a Raquel de Parde Motta, a Laura Menezes e o Davi Ferreira Puddo.
+
+SLIDE 2 — Problema
+0:30–1:40
+
+O caixeiro pede o circuito mais curto: cada cidade uma vez, e a volta ao ponto de partida. As cidades são pontos no plano. A distância é euclidiana, e a matriz é simétrica.
+
+A cidade zero fica fixa. O número de circuitos é N menos um fatorial, sobre dois. Em quatorze cidades isso passa de três bilhões de ordens. Um processo só percorreria a árvore inteira, então a gente põe vários processos para andarem ao mesmo tempo, cada um a partir de um começo de rota diferente.
+
+A busca em cada processo é branch-and-bound. Se o pedaço já custou tanto quanto a melhor rota fechada, o ramo é abandonado.
+
+A figura é esse circuito, doze cidades, semente quarenta e dois, custo duzentos e setenta e dois vírgula vinte e seis. É a instância dos testes de falha.
+
+Distribuir a lista de rotas prontas não serviria: seriam bilhões de mensagens. O que o coordenador manda é o prefixo.
+
+SLIDE 3 — Arquitetura
+1:40–3:00
+
+Há um coordenador e dois ou mais workers. Cada worker é um processo, com servidor HTTP na própria porta. Pode estar na mesma máquina ou em outra da rede local. O coordenador recebe as URLs na linha de comando.
+
+Antes de qualquer busca, ele gera as cidades e monta a matriz de distâncias. A conta é feita uma vez, porque o mesmo par será lido muitas vezes. Os workers recebem a matriz pronta.
+
+Se cada um recebesse o problema inteiro, todos percorreriam a mesma árvore. Por isso o POST /task leva o começo da rota. Os prefixos vão um a um, em rodízio, aos workers que responderam. O lote é o conjunto que coube àquele worker, e sai junto com a matriz.
+
+O GET /health devolve o identificador, se o worker está livre, e o relógio. Quem não responde não entra na divisão.
+
+A resposta do lote traz o menor custo, a rota, os caminhos fechados, os ramos podados e o tempo local. O coordenador fica com o menor custo entre os lotes.
+
+SLIDE 4 — Como a busca é dividida
+3:00–4:30
+
+A profundidade é dois. O prefixo fixa a cidade zero e as duas seguintes. Os primeiros são zero, um, dois e zero, um, três. Em doze cidades são cento e dez prefixos. Eles saem em rodízio: um para cada worker, de novo o primeiro, de novo o segundo. Com dois workers, cinquenta e cinco para cada.
+
+O worker completa o que falta. Experimenta as cidades restantes em todas as ordens e lê o custo de cada trecho na matriz. Se o pedaço já chegou no melhor custo que ele mesmo fechou, corta o ramo. Esse teto não sai do processo enquanto a busca corre. Uma rota boa achada no outro lote não poda este.
+
+De volta vai o menor custo fechado do lote. O coordenador publica o menor entre eles, e só publica quando toda partição respondeu e ao menos uma trouxe um custo.
+
+Nesta instância o número é duzentos e setenta e dois vírgula vinte e seis, igual ao sequencial. Nas quarenta e oito corridas da bateria, de onze a quatorze cidades, o custo distribuído também bateu.
+
+SLIDE 5 — Web services e relógio de Lamport
+4:30–5:45
+
+A primeira entrega pediu dois requisitos. Ficaram os web services e o relógio lógico.
+
+A comunicação usa a biblioteca padrão, sem framework: http.server e urllib. GET consulta, POST pede cálculo, o corpo é JSON. Conexão caída registra quinhentos e três. JSON inválido volta quatrocentos.
+
+O relógio é um contador inteiro em cada processo. Evento local soma um. No envio, soma um e grava sender_clock antes de ir para a rede. Esse incremento fica, mesmo quando a resposta não volta. Na recepção, o destino faz o máximo entre o seu relógio e o da mensagem, e soma um.
+
+No teste da queda, o lote dois sai no relógio quatro e não há recepção. O reenvio, com sufixo _retry, sai no relógio oito. Assim a trilha separa a tentativa que morreu da que acabou. O contador do worker fica numa trava, porque o servidor atende mais de uma thread.
+
+SLIDE 6 — Tratamento de falhas
+5:45–7:15
+
+A falha assumida é fail-stop. O worker para e não preenche a resposta com um custo inventado. Timeout, conexão caída e resposta sem o campo best_cost entram aqui, porque não há resultado em que confiar.
+
+Uma resposta duzentos com best_cost nulo é outra coisa. O worker concluiu o lote e só não achou rota nova. Esse lote não volta para a fila.
+
+Os três testes usam doze cidades e a semente quarenta e dois. Nos três o custo ficou duzentos e setenta e dois vírgula vinte e seis, o mesmo do sequencial.
+
+No primeiro, o worker dois não responde ao GET /health. A tarefa não sai para ele. Os prefixos vão só para quem respondeu.
+
+No segundo, o lote já saiu. O processo recebe a mensagem, avança o relógio e encerra antes de calcular. O coordenador percebe a queda, devolve o lote à fila e tenta uma vez no outro worker. Nesse teste a resposta do reenvio não traz rota nova: o lote terminou, só não melhorou o custo. Se o reenvio também falha, aí sim o coordenador calcula o lote.
+
+No terceiro, nenhuma porta está aberta. Não há para quem reenviar. O coordenador faz o branch-and-bound no próprio processo. No histórico, o evento se chama partição local.
+
+SLIDE 7 — Desempenho
+7:15–8:55
+
+O outro requisito é comparar com um processo só. O sequencial é o mesmo branch-and-bound, profundidade dois. Cada worker é um processo: em threads, o cálculo não anda em paralelo.
+
+Semente quarenta e dois, de onze a quatorze cidades, três repetições. O cronômetro começa com os processos no ar. Speedup é o tempo sequencial dividido pelo distribuído. Eficiência é o speedup dividido pelos workers.
+
+A linha de baixo é um worker. A busca é a do sequencial, e o extra é o envio da matriz. Em onze cidades, com dois workers, o speedup fica em zero vírgula novecentos e treze, abaixo de um.
+
+Em doze, dois workers chegam a um vírgula noventa e seis, e quatro a um vírgula noventa e oito. É o pico, e os tempos empatam.
+
+Em treze, quatro workers ficam piores que dois: um segundo, contra oitenta e três centésimos.
+
+Em quatorze, o sequencial leva três vírgula nove segundos e quatro workers levam dois vírgula quatro. Speedup um vírgula sessenta e dois. Eficiência zero vírgula quarenta.
+
+A poda explica. O sequencial fechou mil duzentas e vinte rotas e podou dezesseis milhões, seiscentos e vinte e quatro mil, cento e noventa e cinco ramos. Com quatro workers, três mil novecentas e oitenta e nove rotas e vinte e quatro milhões, novecentos e vinte e sete mil, novecentos e vinte e cinco ramos. O ótimo é o mesmo. O trabalho cresce porque o teto de um lote não chega ao outro durante a busca.
+
+SLIDE 8 — Conclusão e melhorias futuras
+8:55–9:50
+
+HTTP com JSON e o relógio de Lamport continuam valendo, inclusive quando a resposta não volta. Os três casos de falha devolvem o mesmo custo do sequencial.
+
+O ganho para de crescer na mesma proporção porque a poda de um lote não vê a rota boa do outro. A melhoria é espalhar esse limite durante a busca.
